@@ -21,4 +21,7 @@ if [ ! -f .env ]; then
   cp .env.example .env
 fi
 
-python -m app.demo
+# `python -m` puts the repo root on sys.path, so `app` and `core` import cleanly.
+# Address, port and theme come from .streamlit/config.toml (http://127.0.0.1:8501).
+echo "Starting demo at http://127.0.0.1:8501 (Ctrl+C to stop) ..."
+exec python -m streamlit run app/streamlit_app.py
