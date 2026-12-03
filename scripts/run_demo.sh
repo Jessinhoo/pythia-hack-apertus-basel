@@ -114,16 +114,28 @@ start_local_model() {
   echo "Local Apertus server ready."
 }
 
-if [ "${DEMO_MOCK:-}" != "1" ] && [ "$(env_get DEMO_MOCK)" != "1" ]; then
+if [ "$(env_get DEMO_MOCK)" = "1" ]; then
+  export DEMO_MOCK=1
+elif [ -z "$(env_get APERTUS_BASE_URL)" ]; then
+  echo "NOTE: No model configured (APERTUS_BASE_URL in .env is empty)."
+  echo "      The demo starts in mock mode. For Apertus on a Mac, put this into .env"
+  echo "      (one-time MLX setup: README, section \"Apertus locally on a Mac\"):"
+  echo "        APERTUS_BASE_URL=http://localhost:8080/v1"
+  echo "        APERTUS_MODEL_SMALL=m1rkocasu/Apertus-v1.5-8B-text-MLX-8bit"
+  echo "        MLX_VENV=~/.venvs/apertus-mlx"
+  export DEMO_MOCK=1
+else
   start_local_model
 fi
 
 # --- Knowledge index (RAG) ------------------------------------------------------
 # Rebuilds only when documents in RAG_DOCS_DIRS changed. The first build
-# downloads the embedding model (~2.1 GB). A failure is not fatal: the demo
-# then answers without sources.
-if ! python -m knowledge.ingest --if-stale; then
-  echo "WARNING: Knowledge index could not be built - answers come without sources."
+# downloads the embedding model (~2.1 GB). Skipped in mock mode (not used).
+# A failure is not fatal: the demo then answers without sources.
+if [ "${DEMO_MOCK:-}" != "1" ]; then
+  if ! python -m knowledge.ingest --if-stale; then
+    echo "WARNING: Knowledge index could not be built - answers come without sources."
+  fi
 fi
 
 # --- App -------------------------------------------------------------------------

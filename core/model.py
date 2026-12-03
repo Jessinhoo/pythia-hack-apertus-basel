@@ -90,7 +90,7 @@ def chat(
         f"{base_url}/chat/completions",
         headers=headers,
         json=payload,
-        timeout=float(os.getenv("APERTUS_TIMEOUT_S", DEFAULT_TIMEOUT_S)),
+        timeout=float(os.getenv("APERTUS_TIMEOUT_S") or DEFAULT_TIMEOUT_S),
     )
     response.raise_for_status()
     return response.json()["choices"][0]["message"]
