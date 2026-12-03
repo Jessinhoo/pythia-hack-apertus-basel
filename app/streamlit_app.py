@@ -8,14 +8,22 @@ project sheet. Colors, fonts, spacing, radius and the focus ring come from
 from __future__ import annotations
 
 import html
+import logging
+import os
 from pathlib import Path
 from typing import Any
 
 import streamlit as st
 
 from app import mock
+from core import pipeline
 
 APP_DIR = Path(__file__).parent
+log = logging.getLogger(__name__)
+
+# Real pipeline when .env names a model; DEMO_MOCK=1 forces synthetic answers.
+USE_MOCK = os.getenv("DEMO_MOCK") == "1" or not pipeline.is_available()
+backend = mock if USE_MOCK else pipeline
 
 # --- UI strings (all in one place) -------------------------------------------
 TITLE = "PYTHIA"
@@ -30,6 +38,7 @@ ERROR_HINT = "Prüfe die Verbindung und stelle die Frage noch einmal."
 SOURCES = "Quellen"
 NO_SOURCES = "Keine Quelle für diese Antwort."
 MOCK_TAG = "Mock"
+LIVE_TAG = "Apertus"
 FOOTER = "Team Pythia · Built on Apertus · Studentisches Projekt"
 
 # The error icon is drawn in theme.css (.app-error__icon): st.html strips inline SVG.
@@ -97,10 +106,11 @@ def sources_html(sources: list[dict[str, Any]]) -> str:
     return f'<aside class="py-sources" aria-label="{esc(SOURCES)}"><h2>{esc(SOURCES)}</h2>{body}</aside>'
 
 
-def answer_html(result: dict[str, Any]) -> str:
+def answer_html(result: dict[str, Any], is_mock: bool = USE_MOCK) -> str:
+    tag = MOCK_TAG if is_mock else f"{LIVE_TAG} · {result.get('runtime_s', '?')} s"
     return (
         '<article class="py-card app-answer">'
-        f'<span class="py-tag">{esc(MOCK_TAG)}</span>'
+        f'<span class="py-tag">{esc(tag)}</span>'
         f'<p class="app-answer__text">{esc(result["answer"])}</p>'
         f"{sources_html(result.get('sources', []))}"
         "</article>"
@@ -134,9 +144,10 @@ def main() -> None:
     if asked and question.strip():
         slot.html(loading_html())
         try:
-            st.session_state["result"] = mock.ask(question.strip())
+            st.session_state["result"] = backend.ask(question.strip())
             st.session_state["error"] = False
         except Exception:  # noqa: BLE001 - any backend failure shows the error state
+            log.exception("Backend call failed")
             st.session_state["result"] = None
             st.session_state["error"] = True
 
@@ -147,7 +158,7 @@ def main() -> None:
     elif preview == "error" or st.session_state["error"]:
         slot.html(error_html())
     elif preview == "answer":
-        slot.html(answer_html(mock.sample("Vorschau")))
+        slot.html(answer_html(mock.sample("Vorschau"), is_mock=True))
     elif st.session_state["result"] is not None:
         slot.html(answer_html(st.session_state["result"]))
     else:

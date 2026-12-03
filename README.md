@@ -24,6 +24,27 @@ cp .env.example .env   # then fill in your values
 
 `./scripts/run_demo.sh` alone also works: it creates the venv, installs requirements, copies `.env` if missing and serves the demo at http://127.0.0.1:8501.
 
+Without a model in `.env`, the demo shows synthetic mock answers (tag "Mock"). `DEMO_MOCK=1` forces mock mode.
+
+### Apertus locally on a Mac (MLX)
+
+Runs the 8B model on Apple Silicon behind an OpenAI-compatible server (`mlx_lm.server`). One-time setup, in a separate venv (not the demo's `.venv`):
+
+```bash
+python3 -m venv ~/.venvs/apertus-mlx
+~/.venvs/apertus-mlx/bin/pip install --upgrade pip mlx-lm
+```
+
+Then, in `.env`:
+
+```
+APERTUS_BASE_URL=http://localhost:8080/v1
+APERTUS_MODEL_SMALL=m1rkocasu/Apertus-v1.5-8B-text-MLX-8bit
+MLX_VENV=~/.venvs/apertus-mlx
+```
+
+From then on `./scripts/run_demo.sh` is all you need: if nothing listens on the local port, it starts `mlx_lm.server` (log in `logs/mlx_server.log`, first start downloads ~9 GB) and stops it again on Ctrl+C. A server you started yourself is reused and left running. With a remote `APERTUS_BASE_URL` no local server is started. If the local server cannot start, the demo falls back to mock mode and says so.
+
 ## Architecture
 
 _Placeholder, follows once the case is known._

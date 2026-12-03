@@ -3,7 +3,9 @@
 All model calls in this repo go through this module. Configuration is read
 from environment variables (loaded from `.env`); no keys live in code.
 
-Expects an OpenAI-compatible `/chat/completions` endpoint at APERTUS_BASE_URL.
+Expects an OpenAI-compatible `/chat/completions` endpoint at APERTUS_BASE_URL,
+e.g. a hosted vLLM endpoint or a local `mlx_lm.server` (http://localhost:8080/v1).
+APERTUS_API_KEY is optional: local servers usually need none.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-DEFAULT_TIMEOUT_S = 60
+DEFAULT_TIMEOUT_S = 120
 
 
 class ModelConfigError(RuntimeError):
@@ -31,7 +33,6 @@ def _config(small: bool = False) -> tuple[str, str, str]:
         name
         for name, value in (
             ("APERTUS_BASE_URL", base_url),
-            ("APERTUS_API_KEY", api_key),
             ("APERTUS_MODEL_SMALL" if small else "APERTUS_MODEL", model),
         )
         if not value
@@ -75,11 +76,12 @@ def chat(
     if tools:
         payload["tools"] = tools
 
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     response = requests.post(
         f"{base_url}/chat/completions",
-        headers={"Authorization": f"Bearer {api_key}"},
+        headers=headers,
         json=payload,
-        timeout=DEFAULT_TIMEOUT_S,
+        timeout=float(os.getenv("APERTUS_TIMEOUT_S", DEFAULT_TIMEOUT_S)),
     )
     response.raise_for_status()
     return response.json()["choices"][0]["message"]
