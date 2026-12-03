@@ -96,13 +96,21 @@ def search(query: str, k: int = 3) -> list[dict]:
     return default_index().search(query, k)
 
 
+def _chunk_titles() -> list[dict[str, str]]:
+    """{"id", "title"} of every chunk in the active backend."""
+    if vector.is_ready():
+        return vector.load()[0]
+    return [{"id": c.id, "title": c.title} for c in default_index().chunks]
+
+
 def document_title(source_id: str) -> str:
     """Title of the document a chunk id belongs to (for display), else the file name."""
-    if vector.is_ready():
-        chunks = vector.load()[0]
-    else:
-        chunks = [{"id": c.id, "title": c.title} for c in default_index().chunks]
-    for chunk in chunks:
+    for chunk in _chunk_titles():
         if chunk["id"] == source_id:
             return chunk["title"]
     return source_id.split("#", 1)[0]
+
+
+def document_titles() -> list[str]:
+    """Titles of all searchable documents, once each, in index order (for display)."""
+    return list(dict.fromkeys(c["title"] or c["id"].split("#", 1)[0] for c in _chunk_titles()))

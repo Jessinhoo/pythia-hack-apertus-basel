@@ -74,6 +74,11 @@ class ToolsTest(unittest.TestCase):
         self.assertEqual(hits[0]["location"], "Selbstbehalt")
         self.assertTrue(hits[0]["id"].startswith("sample_de.md#"))
 
+    def test_document_titles_lists_each_document_once(self):
+        titles = store.document_titles()
+        self.assertEqual(len(titles), len(set(titles)))
+        self.assertIn(store.document_title(store.search("Selbstbehalt Diebstahl", 1)[0]["id"]), titles)
+
     def test_execute_errors_do_not_raise(self):
         self.assertFalse(registry.execute("nope", {})["ok"])
         self.assertFalse(registry.execute("search_knowledge", "{not json")["ok"])
