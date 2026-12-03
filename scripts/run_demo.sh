@@ -10,15 +10,17 @@ if [ ! -d .venv ]; then
   python3 -m venv .venv
 fi
 
-# shellcheck disable=SC1091
-source .venv/bin/activate
+# Call the venv's python directly instead of `source activate`: activate and the
+# pip wrapper hard-code the path the venv was created in and break when the
+# folder is moved or synced (e.g. OneDrive).
+PY=.venv/bin/python
 
 echo "Installing requirements ..."
-pip install --quiet --disable-pip-version-check -r requirements.txt
+"$PY" -m pip install --quiet --disable-pip-version-check -r requirements.txt
 
 if [ ! -f .env ]; then
   echo "No .env found - copying .env.example to .env (fill in your values)."
   cp .env.example .env
 fi
 
-python -m app.demo
+"$PY" -m app.demo "$@"

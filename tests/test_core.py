@@ -1,0 +1,154 @@
+"""Offline tests for the agent core. Run: python -m unittest -v"""
+
+from __future__ import annotations
+
+import json
+import os
+import unittest
+from unittest import mock
+
+os.environ["APERTUS_MODE"] = "mock"
+os.environ["AUDIT_LOG"] = "off"
+
+from core import pipeline  # noqa: E402
+from core.jsonout import JSONExtractError, extract_json  # noqa: E402
+from core.schemas import Answer, Citation, SchemaError, answer_from_dict  # noqa: E402
+from core.verifier import verify  # noqa: E402
+from knowledge import store  # noqa: E402
+from tools import registry  # noqa: E402
+
+
+class JsonOutTest(unittest.TestCase):
+    def test_fenced_and_prose(self):
+        text = 'Sure, here it is:\n```json\n{"a": "x {y}", "b": [1, 2]}\n```\nDone.'
+        self.assertEqual(extract_json(text), {"a": "x {y}", "b": [1, 2]})
+
+    def test_escaped_quote_in_string(self):
+        self.assertEqual(extract_json('{"a": "say \\"hi\\" }"}'), {"a": 'say "hi" }'})
+
+    def test_errors(self):
+        for bad in ("", "no json here", '{"a": 1', "{'a': 1}"):
+            with self.assertRaises(JSONExtractError):
+                extract_json(bad)
+
+
+class SchemaTest(unittest.TestCase):
+    def test_valid(self):
+        answer = answer_from_dict({"status": "answered", "answer": "x", "citations": [{"source": "s", "quote": "q"}]})
+        self.assertEqual(answer.citations[0].location, "")
+
+    def test_invalid(self):
+        for bad in ({"status": "maybe", "answer": "x"}, {"status": "answered"}, {"status": "answered", "answer": "x", "citations": "s"}):
+            with self.assertRaises(SchemaError):
+                answer_from_dict(bad)
+
+
+class VerifierTest(unittest.TestCase):
+    sources = {"doc#1": "Der Selbstbehalt beträgt CHF 200 pro\n Schadenfall."}
+
+    def _answer(self, *citations, status="answered"):
+        return Answer(status=status, answer="x", citations=list(citations))
+
+    def test_verbatim_quote_passes_with_whitespace_and_case(self):
+        result = verify(self._answer(Citation("doc#1", "der selbstbehalt beträgt CHF 200 pro Schadenfall.")), self.sources)
+        self.assertTrue(result.passed, result.failures)
+
+    def test_invented_quote_fails(self):
+        result = verify(self._answer(Citation("doc#1", "Der Selbstbehalt beträgt CHF 100.")), self.sources)
+        self.assertFalse(result.passed)
+
+    def test_unknown_source_fails(self):
+        result = verify(self._answer(Citation("other#3", "Der Selbstbehalt")), self.sources)
+        self.assertIn("unknown source", result.failures[0])
+
+    def test_answered_without_citation_fails(self):
+        self.assertFalse(verify(self._answer(), self.sources).passed)
+
+    def test_abstained_without_citation_passes(self):
+        self.assertTrue(verify(self._answer(status="abstained"), self.sources).passed)
+
+
+class ToolsTest(unittest.TestCase):
+    def test_search_finds_relevant_chunk(self):
+        hits = store.search("Selbstbehalt Diebstahl", 2)
+        self.assertEqual(hits[0]["location"], "Selbstbehalt")
+        self.assertTrue(hits[0]["id"].startswith("sample_de.md#"))
+
+    def test_execute_errors_do_not_raise(self):
+        self.assertFalse(registry.execute("nope", {})["ok"])
+        self.assertFalse(registry.execute("search_knowledge", "{not json")["ok"])
+        self.assertFalse(registry.execute("search_knowledge", {"wrong": 1})["ok"])
+
+    def test_specs_are_openai_style(self):
+        spec = registry.specs()[0]
+        self.assertEqual(spec["type"], "function")
+        self.assertIn("parameters", spec["function"])
+
+
+class PipelineMockTest(unittest.TestCase):
+    def _run(self, question, tool_mode):
+        with mock.patch.dict(os.environ, {"APERTUS_TOOL_MODE": tool_mode}):
+            return pipeline.run(question)
+
+    def test_end_to_end_both_tool_modes(self):
+        for tool_mode in ("native", "json"):
+            with self.subTest(tool_mode=tool_mode):
+                result = self._run("Wie hoch ist der Selbstbehalt bei Diebstahl?", tool_mode)
+                self.assertEqual(result["status"], "answered")
+                self.assertTrue(result["verification"]["passed"], result["verification"])
+                self.assertEqual(result["meta"]["tool_mode"], tool_mode)
+                self.assertEqual(result["meta"]["steps"][0]["tool"], "search_knowledge")
+
+    def test_french_question_gets_french_source(self):
+        result = self._run("Quel est le délai pour la déclaration de sinistre ?", "native")
+        self.assertEqual(result["language"], "fr")
+        self.assertTrue(result["citations"][0]["source"].startswith("sample_fr.md#"))
+
+    def test_no_hit_abstains(self):
+        result = self._run("Quantenchromodynamik Gluonen", "native")
+        self.assertEqual(result["status"], "abstained")
+        self.assertEqual(result["citations"], [])
+
+
+def _final(quote, source):
+    return {"role": "assistant", "content": json.dumps({
+        "action": "final", "status": "answered", "answer": "x",
+        "citations": [{"source": source, "quote": quote}], "language": "de"})}
+
+
+_TOOL_CALL = {"role": "assistant", "content": None, "tool_calls": [{
+    "id": "c1", "type": "function",
+    "function": {"name": "search_knowledge", "arguments": '{"query": "Selbstbehalt Diebstahl"}'}}]}
+
+
+class PipelineGuardTest(unittest.TestCase):
+    def _run_with(self, replies):
+        with mock.patch("core.model.chat", side_effect=replies):
+            return pipeline.run("Selbstbehalt?")
+
+    def test_hallucinated_quote_needs_review(self):
+        result = self._run_with([_TOOL_CALL, _final("Der Selbstbehalt beträgt CHF 50.", "sample_de.md#2")])
+        self.assertEqual(result["status"], "needs_review")
+        self.assertFalse(result["verification"]["passed"])
+
+    def test_format_error_is_retried_once(self):
+        source = store.search("Selbstbehalt Diebstahl", 1)[0]
+        quote = "Der Selbstbehalt beträgt CHF 200 pro Schadenfall."
+        replies = [_TOOL_CALL, {"role": "assistant", "content": "Der Selbstbehalt ist 200."}, _final(quote, source["id"])]
+        result = self._run_with(replies)
+        self.assertEqual(result["status"], "answered", result)
+
+    def test_persistent_format_error_is_error(self):
+        garbage = {"role": "assistant", "content": "no json"}
+        result = self._run_with([_TOOL_CALL, garbage, garbage])
+        self.assertEqual(result["status"], "error")
+
+    def test_backend_exception_is_error_not_crash(self):
+        with mock.patch("core.model.chat", side_effect=ConnectionError("endpoint down")):
+            result = pipeline.run("Selbstbehalt?")
+        self.assertEqual(result["status"], "error")
+        self.assertIn("endpoint down", result["answer"])
+
+
+if __name__ == "__main__":
+    unittest.main()

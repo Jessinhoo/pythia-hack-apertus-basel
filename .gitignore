@@ -19,8 +19,9 @@ venv/
 # Data (raw data never goes into the repo)
 data/raw/
 
-# Logs
+# Logs (audit log may contain user questions)
 *.log
+logs/
 
 # OS / editor
 .DS_Store
