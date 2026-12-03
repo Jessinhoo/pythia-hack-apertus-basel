@@ -21,8 +21,9 @@ data/raw/
 # Generated knowledge index: contains the document text (python -m knowledge.ingest)
 knowledge/index/
 
-# Logs
+# Logs (audit log may contain user questions)
 *.log
+logs/
 
 # OS / editor
 .DS_Store

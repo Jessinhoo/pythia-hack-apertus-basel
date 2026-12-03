@@ -1,163 +1,177 @@
-"""Question-answering pipeline: frontend -> retrieval -> Apertus -> answer with sources.
+"""Fixed agent pipeline on Apertus (HA07).
 
-Returns the placeholder shape of `app/mock.py` (answer, sources[], steps[],
-confidence, runtime_s) until docs/schnittstellen.md is decided.
+    question -> [model <-> tools]* -> standard JSON output -> verifier -> result
 
-With a knowledge index (python -m knowledge.ingest):
-  - search() finds the relevant chunks;
-  - no relevant chunk -> a fixed "no source" answer, the model is not asked,
-    so it cannot make up an answer;
-  - otherwise the model answers only from the numbered chunks and cites [n];
-    the cited chunks become `sources` (renumbered 1..m in answer order).
-Without an index the model answers directly and `sources` stays empty.
-
-All model calls go through core/model.py.
+- Apertus decides which tool to call and writes the answer, but only inside a
+  narrow frame: a bounded number of steps and a fixed JSON schema.
+- Code has the last word: `core.verifier` checks every citation against the
+  chunks the tools really returned. Failures become `needs_review`.
+- Two tool modes (APERTUS_TOOL_MODE): `native` uses OpenAI-style tool calling,
+  `json` uses a JSON action protocol for endpoints without tool calling.
+- Every run is appended to an audit log (AUDIT_LOG, default logs/audit.jsonl)
+  so a decision can be traced afterwards.
 """
 
 from __future__ import annotations
 
-import logging
-import re
+import json
+import os
 import time
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from core import model
-from knowledge import search as knowledge
+from core.jsonout import JSONExtractError, extract_json
+from core.schemas import Answer, SchemaError, answer_from_dict
+from core.verifier import verify
+from tools import registry
 
-log = logging.getLogger(__name__)
+MAX_STEPS = 4
+MAX_FORMAT_RETRIES = 1
 
-SYSTEM_PROMPT = (
-    "Du bist Pythia, ein hilfreicher Assistent auf Basis von Apertus. "
-    "Antworte knapp und sachlich in der Sprache der Frage. "
-    "Wenn du etwas nicht weisst, sag das offen."
+OUTPUT_RULES = """Final answer: reply with ONE JSON object and nothing else:
+{"action": "final", "status": "answered" | "abstained", "answer": "<text>",
+ "citations": [{"source": "<chunk id>", "quote": "<verbatim text from that chunk>", "location": "<heading or page>"}],
+ "language": "<ISO code of the user's language>"}
+Rules:
+- Use only information from tool results. Every statement needs a citation.
+- "quote" must be copied character by character from the chunk "text".
+- If the tool results do not contain the answer, set "status": "abstained" and say so.
+- Answer in the language of the user's question."""
+
+SYSTEM_NATIVE = "You are a careful assistant built on Apertus. Use the tools to find sources first.\n\n" + OUTPUT_RULES
+
+SYSTEM_JSON = (
+    "You are a careful assistant built on Apertus. You cannot answer from memory; search first.\n"
+    "To call a tool, reply with ONE JSON object and nothing else:\n"
+    '{"action": "tool", "name": "<tool name>", "arguments": {...}}\n'
+    "Available tools:\n{tools}\n\n" + OUTPUT_RULES
 )
-SYSTEM_PROMPT_RAG = (
-    "Du bist Pythia, ein Assistent auf Basis von Apertus. "
-    "Beantworte die Frage ausschliesslich mit Informationen aus den nummerierten Quellen. "
-    "Belege jede Aussage direkt dahinter mit der Nummer der Quelle in eckigen Klammern, z. B. [1] oder [2]. "
-    "Wenn die Quellen die Frage nicht beantworten, sag das klar und erfinde nichts. "
-    "Antworte knapp und in der Sprache der Frage, auch wenn die Quellen in einer anderen Sprache sind."
-)
-NO_SOURCE_ANSWER = (
-    "Dazu habe ich in den hinterlegten Dokumenten keine Quelle gefunden. "
-    "Ohne Quelle beantworte ich die Frage nicht."
-)
-MAX_TOKENS = 512
-# Thinking off: otherwise reasoning can use up MAX_TOKENS and leave no answer,
-# and tool calling does not work in thinking mode. Understood by mlx_lm.server
-# and vLLM; the Apertus template only disables it reliably when set explicitly.
-CHAT_TEMPLATE_KWARGS = {"enable_thinking": False}
-
-# Apertus wraps reasoning in these markers; they are not removed by the server.
-_THINKING = re.compile(r"<\|inner_prefix\|>.*?<\|inner_suffix\|>", re.DOTALL)
-_CITATION = re.compile(r"\[(\d+)\]")
 
 
-def warm_up() -> None:
-    """Load the knowledge index and embedding model now (~30 s on first use),
-    so the first question is not slow. Safe to call from a background thread."""
-    if knowledge.is_ready():
-        knowledge.search("warm-up", k=1)
+def tool_mode() -> str:
+    chosen = os.getenv("APERTUS_TOOL_MODE", "native").strip().lower()
+    return chosen if chosen in ("native", "json") else "native"
 
 
-def is_available() -> bool:
-    """True if .env names a model endpoint (main or small model)."""
-    return model.is_configured() or model.is_configured(small=True)
+def _audit(record: dict[str, Any]) -> None:
+    path = Path(os.getenv("AUDIT_LOG", "logs/audit.jsonl"))
+    if str(path).lower() in ("", "off", "none"):
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
-def _clean(text: str | None) -> str:
-    return _THINKING.sub("", text or "").strip()
+def _is_tool_action(data: dict[str, Any]) -> bool:
+    """JSON tool call. Apertus 8B (MLX) often writes the tool name into "action"
+    ({"action": "search_knowledge", "name": ..., "arguments": ...}) instead of
+    "tool"; anything with name + arguments that is not "final" counts too."""
+    if data.get("action") == "tool":
+        return True
+    return data.get("action") != "final" and "name" in data and isinstance(data.get("arguments"), dict)
 
 
-def _complete(system: str, user: str) -> str:
-    # Prefer the main model; fall back to the small one (e.g. local 8B via MLX).
-    message = model.chat(
-        [{"role": "system", "content": system}, {"role": "user", "content": user}],
-        small=not model.is_configured(),
-        temperature=0,
-        max_tokens=MAX_TOKENS,
-        chat_template_kwargs=CHAT_TEMPLATE_KWARGS,
-    )
-    answer = _clean(message.get("content"))
-    if not answer:
-        raise RuntimeError("Model returned an empty answer")
-    return answer
+def _collect_sources(result: dict[str, Any], sources: dict[str, str]) -> None:
+    if result.get("ok"):
+        for hit in result.get("result", {}).get("hits", []):
+            sources[hit["id"]] = hit["text"]
 
 
-def location(hit: dict[str, Any]) -> str:
-    """Human-readable place in the document: page and/or section."""
-    parts = []
-    if hit.get("page"):
-        parts.append(f"Seite {hit['page']}")
-    if hit.get("section"):
-        parts.append(f"Abschnitt «{hit['section']}»")
-    return ", ".join(parts)
+def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> dict[str, Any]:
+    """Answer `question` and return the standard output (docs/schnittstellen.md, section 2)."""
+    started = time.perf_counter()
+    run_id = uuid.uuid4().hex[:12]
+    mode = tool_mode()
+    native = mode == "native"
+    system = SYSTEM_NATIVE if native else SYSTEM_JSON.replace("{tools}", registry.describe())
+    messages: list[dict[str, Any]] = [
+        {"role": "system", "content": system},
+        {"role": "user", "content": question},
+    ]
+    sources: dict[str, str] = {}
+    trace: list[dict[str, Any]] = []
+    format_retries = 0
+    answer: Answer | None = None
+    error: str | None = None
 
+    try:
+        for step in range(max_steps + MAX_FORMAT_RETRIES):
+            reply = model.chat(messages, tools=registry.specs() if native else None, small=small, temperature=0)
+            tool_calls = reply.get("tool_calls") or []
 
-def _context(hits: list[dict[str, Any]]) -> str:
-    blocks = []
-    for n, hit in enumerate(hits, start=1):
-        where = location(hit)
-        head = f"[{n}] {hit['title']}" + (f" ({where})" if where else "")
-        blocks.append(f"{head}\n{hit['text']}")
-    return "\n\n".join(blocks)
+            if tool_calls:
+                messages.append({"role": "assistant", "content": reply.get("content"), "tool_calls": tool_calls})
+                for call in tool_calls:
+                    name = call["function"]["name"]
+                    result = registry.execute(name, call["function"].get("arguments", "{}"))
+                    _collect_sources(result, sources)
+                    trace.append({"step": step, "tool": name, "arguments": call["function"].get("arguments"), "ok": result["ok"]})
+                    messages.append({"role": "tool", "tool_call_id": call.get("id", ""), "content": json.dumps(result, ensure_ascii=False)})
+                continue
 
+            content = reply.get("content") or ""
+            messages.append({"role": "assistant", "content": content})
+            try:
+                data = extract_json(content)
+                if _is_tool_action(data):
+                    name = str(data.get("name", ""))
+                    result = registry.execute(name, data.get("arguments", {}))
+                    _collect_sources(result, sources)
+                    trace.append({"step": step, "tool": name, "arguments": data.get("arguments"), "ok": result["ok"]})
+                    messages.append({"role": "user", "content": "TOOL_RESULT " + json.dumps(result, ensure_ascii=False)})
+                    continue
+                answer = answer_from_dict(data)
+                break
+            except (JSONExtractError, SchemaError) as exc:
+                trace.append({"step": step, "format_error": str(exc)})
+                if format_retries >= MAX_FORMAT_RETRIES:
+                    error = f"invalid output after retry: {exc}"
+                    break
+                format_retries += 1
+                messages.append({
+                    "role": "user",
+                    "content": f"Your last reply did not match the required JSON format ({exc}). Reply with the JSON object only.",
+                })
+        else:
+            error = f"no final answer within {max_steps} steps"
+    except Exception as exc:  # noqa: BLE001 - model/network errors become an `error` result, not a crash
+        error = f"{type(exc).__name__}: {exc}"
 
-def cite(answer: str, hits: list[dict[str, Any]]) -> tuple[str, list[dict[str, str]]]:
-    """Map the model's [n] to a source list numbered 1..m in order of first use.
+    if answer is None:
+        answer = Answer(status="error", answer=error or "unknown error", citations=[], language="de")
+        verification = {"passed": False, "checked": 0, "failures": [answer.answer]}
+    else:
+        check = verify(answer, sources)
+        verification = check.to_dict()
+        if not check.passed and answer.status == "answered":
+            answer.status = "needs_review"
 
-    Hits with the same document and location share one number. If the model
-    cites nothing, all hits it was given are listed as sources.
-    """
-    sources: list[dict[str, str]] = []
-    numbers: dict[tuple[str, str], int] = {}
-
-    def number_for(hit: dict[str, Any]) -> int:
-        key = (hit["title"], location(hit))
-        if key not in numbers:
-            sources.append({"document": key[0], "location": key[1]})
-            numbers[key] = len(sources)
-        return numbers[key]
-
-    def replace(match: re.Match[str]) -> str:
-        n = int(match.group(1))
-        if 1 <= n <= len(hits):
-            return f"[{number_for(hits[n - 1])}]"
-        return ""  # citation of a source that does not exist
-
-    answer = _CITATION.sub(replace, answer)
-    answer = re.sub(r"(\[\d+\])(\1)+", r"\1", answer)  # [1][1] -> [1]
-    answer = re.sub(r" +([.,;:])", r"\1", answer).strip()
-    if not sources:
-        for hit in hits:
-            number_for(hit)
-    return answer, sources
-
-
-def ask(question: str) -> dict[str, Any]:
-    """Answer `question`. Raises on connection or config errors."""
-    start = time.perf_counter()
-
-    if not knowledge.is_ready():
-        log.warning("No knowledge index - answering without sources (python -m knowledge.ingest)")
-        answer = _complete(SYSTEM_PROMPT, question)
-        return _result(answer, [], ["Ohne Wissensbasis an Apertus gesendet", "Antwort erhalten"], start)
-
-    hits = knowledge.search(question, k=knowledge.config.TOP_K)
-    if not hits:
-        return _result(NO_SOURCE_ANSWER, [], ["Quellen gesucht: kein passender Treffer"], start)
-
-    answer = _complete(SYSTEM_PROMPT_RAG, f"Quellen:\n\n{_context(hits)}\n\nFrage: {question}")
-    answer, sources = cite(answer, hits)
-    steps = [f"Quellen gesucht: {len(hits)} Treffer", "Antwort aus den Quellen formuliert"]
-    return _result(answer, sources, steps, start)
-
-
-def _result(answer: str, sources: list[dict[str, str]], steps: list[str], start: float) -> dict[str, Any]:
-    return {
-        "answer": answer,
-        "sources": sources,
-        "steps": steps,
-        "confidence": None,
-        "runtime_s": round(time.perf_counter() - start, 2),
+    output = {
+        **answer.to_dict(),
+        "verification": verification,
+        "meta": {
+            "run_id": run_id,
+            "backend": model.mode(),
+            "model": _safe_model_name(small),
+            "tool_mode": mode,
+            "steps": trace,
+            "latency_ms": round((time.perf_counter() - started) * 1000),
+        },
     }
+    _audit({
+        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "question": question,
+        "sources": sorted(sources),
+        **output,
+    })
+    return output
+
+
+def _safe_model_name(small: bool) -> str:
+    try:
+        return model.model_name(small)
+    except model.ModelConfigError:
+        return "unconfigured"

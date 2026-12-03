@@ -179,6 +179,21 @@
 .stApp .py-sources ul,
 .stApp .py-sources ol { margin: 0; padding-left: var(--py-space-3); }
 .stApp .py-sources p { margin: 0; font-size: inherit; }
+.stApp .py-sources li + li { margin-top: var(--py-space-1); }
+.stApp .py-sources .app-quote { font-style: italic; quotes: "«" "»"; }
+
+/* needs_review: warning surface + label + icon (state colors never alone). */
+.app-review {
+  justify-self: stretch;
+  padding: var(--py-space-2);
+  background: var(--py-warning-surface);
+  color: var(--py-navy-900);
+  border: 2px solid var(--py-warning);
+  border-radius: var(--py-radius);
+}
+.app-review__head { display: flex; align-items: center; gap: var(--py-space-1); margin-bottom: var(--py-space-1); }
+.app-review__head .app-error__icon { color: var(--py-warning); }
+.stApp .app-review p { margin: 0; color: inherit; font-size: var(--py-text-sm); }
 .stApp .py-sources strong { color: var(--py-navy-900); }
 
 /* Loading: text label plus navy progress bar, never a spinner alone. */

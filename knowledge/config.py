@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# Empty values in .env (e.g. "RAG_TOP_K=") count as "not set": `or default`.
+# Empty values in .env (e.g. "RAG_MIN_SCORE=") count as "not set": `or default`.
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -36,6 +36,5 @@ CHUNK_CHARS = 1800
 OVERLAP_CHARS = 300
 
 # Retrieval.
-TOP_K = int(os.getenv("RAG_TOP_K") or 4)
 # Minimum cosine similarity for a hit. Below it a chunk counts as "no source".
 MIN_SCORE = float(os.getenv("RAG_MIN_SCORE") or 0.45)

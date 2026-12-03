@@ -1,5 +1,5 @@
-"""Knowledge base (RAG): ingest documents, search them with sources.
+"""Knowledge retrieval. Public entry point: `knowledge.store.search`.
 
-Build the index:  python -m knowledge.ingest
-Query it:         from knowledge.search import search
+Build the vector index:  python -m knowledge.ingest   (run_demo.sh does it)
+Retrieval check:         python -m eval.rag_smoke
 """

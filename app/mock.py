@@ -1,41 +1,35 @@
-"""Mock backend for the demo frontend (HA09).
+"""Synthetic results for previewing the answer states without a model (HA09).
 
-Returns synthetic data in the *proposed* standard-output shape from the
-"Tech-Bauplan" tab (answer, sources[], steps[], confidence, runtime_s). The
-interface is decided by Tim in docs/schnittstellen.md; until then this shape is
-a placeholder and `sources[]` carries `document` and `location` (page or
-section) as the branding guide asks.
+    http://127.0.0.1:8501/?state=answer | review | abstained
 
-No network call and no model call. The real pipeline replaces `ask()` and
-talks to the model only via core/model.py.
+Same shape as core.pipeline.run() (docs/schnittstellen.md, section 2). Real
+answers, including the offline mock backend, come from core.pipeline.run().
 """
 
 from __future__ import annotations
 
-import time
 from typing import Any
 
-MOCK_DELAY_S = 1.2
+_CITATION = {
+    "source": "sample_de.md#2",
+    "quote": "Bei Diebstahl ausserhalb der Wohnung beträgt der Selbstbehalt CHF 500.",
+    "location": "Selbstbehalt",
+}
 
 
-def sample(question: str) -> dict[str, Any]:
-    """Canned answer without delay (used for state previews)."""
+def sample(state: str = "answer") -> dict[str, Any]:
+    """Preview result for `state`: 'answer', 'review' or 'abstained'."""
+    status = {"answer": "answered", "review": "needs_review", "abstained": "abstained"}[state]
+    abstained = status == "abstained"
     return {
+        "status": status,
         "answer": (
-            f"Beispielantwort auf: «{question}»\n\n"
-            "Das ist synthetischer Platzhaltertext, bis die Pipeline angebunden ist."
+            "Dazu finde ich keine Quelle."
+            if abstained
+            else "Bei Diebstahl ausserhalb der Wohnung beträgt der Selbstbehalt CHF 500 (synthetisches Beispiel)."
         ),
-        "sources": [
-            {"document": "Beispieldokument A (synthetisch)", "location": "Seite 3"},
-            {"document": "Beispieldokument B (synthetisch)", "location": "Abschnitt 2.1"},
-        ],
-        "steps": ["Frage verstanden", "Quellen gesucht", "Antwort formuliert"],
-        "confidence": None,
-        "runtime_s": MOCK_DELAY_S,
+        "citations": [] if abstained else [_CITATION],
+        "language": "de",
+        "verification": {"passed": status != "needs_review", "checked": 0 if abstained else 1, "failures": []},
+        "meta": {"run_id": "preview", "backend": "mock", "model": "mock", "tool_mode": "native", "steps": [], "latency_ms": 0},
     }
-
-
-def ask(question: str) -> dict[str, Any]:
-    """Return a canned answer for `question` after a short delay (synthetic data)."""
-    time.sleep(MOCK_DELAY_S)
-    return sample(question)

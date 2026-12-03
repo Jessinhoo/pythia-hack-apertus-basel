@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import html
 import logging
-import os
 import threading
 from pathlib import Path
 from typing import Any
@@ -18,13 +17,10 @@ import streamlit as st
 
 from app import mock
 from core import pipeline
+from knowledge import store
 
 APP_DIR = Path(__file__).parent
 log = logging.getLogger(__name__)
-
-# Real pipeline when .env names a model; DEMO_MOCK=1 forces synthetic answers.
-USE_MOCK = os.getenv("DEMO_MOCK") == "1" or not pipeline.is_available()
-backend = mock if USE_MOCK else pipeline
 
 # --- UI strings (all in one place) -------------------------------------------
 TITLE = "PYTHIA"
@@ -40,6 +36,9 @@ SOURCES = "Quellen"
 NO_SOURCES = "Keine Quelle für diese Antwort."
 MOCK_TAG = "Mock"
 LIVE_TAG = "Apertus"
+VERIFIED = "Zitate geprüft"
+REVIEW_LABEL = "Nicht bestätigt"
+REVIEW_TEXT = "Mindestens ein Zitat steht so nicht in den Quellen. Bitte die Antwort selbst prüfen."
 FOOTER = "Team Pythia · Built on Apertus · Studentisches Projekt"
 
 # The error icon is drawn in theme.css (.app-error__icon): st.html strips inline SVG.
@@ -92,38 +91,59 @@ def error_html() -> str:
     )
 
 
-def sources_html(sources: list[dict[str, Any]]) -> str:
-    """Source block under every answer, also when there are no sources."""
-    if sources:
+def sources_html(citations: list[dict[str, Any]]) -> str:
+    """Source block under every answer, also when there are no sources:
+    document, location and the verbatim quote the verifier checked."""
+    if citations:
         items = "".join(
-            f"<li><strong>{esc(s.get('document', ''))}</strong>"
-            + (f", {esc(s['location'])}" if s.get("location") else "")
+            f"<li><strong>{esc(store.document_title(c['source']))}</strong>"
+            + (f", {esc(c['location'])}" if c.get("location") else "")
+            + (f'<br><q class="app-quote">{esc(c["quote"])}</q>' if c.get("quote") else "")
             + "</li>"
-            for s in sources
+            for c in citations
         )
-        # Numbered: position n matches the [n] citations in the answer.
-        body = f"<ol>{items}</ol>"
+        body = f"<ul>{items}</ul>"
     else:
         body = f"<p>{esc(NO_SOURCES)}</p>"
     return f'<aside class="py-sources" aria-label="{esc(SOURCES)}"><h2>{esc(SOURCES)}</h2>{body}</aside>'
 
 
-def answer_html(result: dict[str, Any], is_mock: bool = USE_MOCK) -> str:
-    tag = MOCK_TAG if is_mock else f"{LIVE_TAG} · {result.get('runtime_s', '?')} s"
+def answer_html(result: dict[str, Any]) -> str:
+    """answered / needs_review / abstained (docs/schnittstellen.md, section 2).
+    Only `answered` is shown as confirmed; `needs_review` carries a warning."""
+    meta = result.get("meta", {})
+    seconds = f"{meta.get('latency_ms', 0) / 1000:.1f} s"
+    tag = MOCK_TAG if meta.get("backend") == "mock" else f"{LIVE_TAG} · {seconds}"
+    if result["status"] == "answered":
+        tag += f" · {VERIFIED}"
+    review = ""
+    if result["status"] == "needs_review":
+        review = (
+            '<div class="app-review" role="note">'
+            f'<div class="app-review__head">{ERROR_ICON}<strong>{esc(REVIEW_LABEL)}</strong></div>'
+            f"<p>{esc(REVIEW_TEXT)}</p>"
+            "</div>"
+        )
     return (
         '<article class="py-card app-answer">'
         f'<span class="py-tag">{esc(tag)}</span>'
+        f"{review}"
         f'<p class="app-answer__text">{esc(result["answer"])}</p>'
-        f"{sources_html(result.get('sources', []))}"
+        f"{sources_html(result.get('citations', []))}"
         "</article>"
     )
 
 
+def _warm_up() -> None:
+    if store.backend() == "vector":
+        store.search("warm-up", 1)
+
+
 @st.cache_resource
 def warm_up_backend() -> threading.Thread:
-    """Load the embedding model once per server in the background, so the
-    page renders at once and the first question is fast."""
-    thread = threading.Thread(target=pipeline.warm_up, name="warm-up", daemon=True)
+    """Load the embedding model (~10-30 s) once per server in the background,
+    so the page renders at once and the first question is fast."""
+    thread = threading.Thread(target=_warm_up, name="warm-up", daemon=True)
     thread.start()
     return thread
 
@@ -138,8 +158,7 @@ def _clear() -> None:
 def main() -> None:
     st.set_page_config(page_title="Pythia", layout="centered", initial_sidebar_state="collapsed")
     load_styles()
-    if not USE_MOCK:
-        warm_up_backend()
+    warm_up_backend()
 
     st.session_state.setdefault("result", None)
     st.session_state.setdefault("error", False)
@@ -157,21 +176,27 @@ def main() -> None:
     if asked and question.strip():
         slot.html(loading_html())
         try:
-            st.session_state["result"] = backend.ask(question.strip())
-            st.session_state["error"] = False
-        except Exception:  # noqa: BLE001 - any backend failure shows the error state
-            log.exception("Backend call failed")
+            result = pipeline.run(question.strip())
+        except Exception:  # noqa: BLE001 - run() returns errors, but never crash the page
+            log.exception("Pipeline crashed")
+            result = None
+        if result is None or result["status"] == "error":
+            if result is not None:
+                log.warning("Pipeline error (run %s): %s", result["meta"].get("run_id"), result["answer"])
             st.session_state["result"] = None
             st.session_state["error"] = True
+        else:
+            st.session_state["result"] = result
+            st.session_state["error"] = False
 
-    # Preview a state without typing: ?state=loading | error | answer
+    # Preview a state without typing: ?state=loading | error | answer | review | abstained
     preview = st.query_params.get("state")
     if preview == "loading":
         slot.html(loading_html())
     elif preview == "error" or st.session_state["error"]:
         slot.html(error_html())
-    elif preview == "answer":
-        slot.html(answer_html(mock.sample("Vorschau"), is_mock=True))
+    elif preview in ("answer", "review", "abstained"):
+        slot.html(answer_html(mock.sample(preview)))
     elif st.session_state["result"] is not None:
         slot.html(answer_html(st.session_state["result"]))
     else:

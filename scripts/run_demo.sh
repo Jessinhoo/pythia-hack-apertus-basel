@@ -2,9 +2,13 @@
 # One command to start the demo. Safe to run repeatedly.
 # Usage: ./scripts/run_demo.sh
 #
-# If APERTUS_BASE_URL in .env points to localhost and nothing listens there yet,
-# this script also starts a local Apertus server (mlx_lm.server from MLX_VENV)
-# and stops it again on exit. Remote endpoints are used as they are.
+# Backend from .env (APERTUS_MODE, see core/model.py):
+#   local  - if nothing listens on LOCAL_BASE_URL (localhost) yet, this script
+#            starts mlx_lm.server from MLX_VENV and stops it again on exit
+#   remote - the endpoint in APERTUS_BASE_URL is used as is
+#   mock   - offline stand-in, no model; also the fallback if nothing is set
+# Then it refreshes the knowledge index (RAG) and starts the Streamlit app.
+# CLI alternative without browser: .venv/bin/python -m app.demo "question"
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -14,18 +18,20 @@ if [ ! -d .venv ]; then
   python3 -m venv .venv
 fi
 
-# shellcheck disable=SC1091
-source .venv/bin/activate
+# Call the venv's python directly instead of `source activate`: activate and the
+# pip wrapper hard-code the path the venv was created in and break when the
+# folder is moved or synced (e.g. OneDrive).
+PY=.venv/bin/python
 
 echo "Installing requirements ..."
-python -m pip install --quiet --disable-pip-version-check -r requirements.txt
+"$PY" -m pip install --quiet --disable-pip-version-check -r requirements.txt
 
 if [ ! -f .env ]; then
   echo "No .env found - copying .env.example to .env (fill in your values)."
   cp .env.example .env
 fi
 
-# --- Local model server (optional) ---------------------------------------------
+# --- Settings ------------------------------------------------------------------
 MLX_LOG=logs/mlx_server.log
 MLX_START_TIMEOUT_S=600   # first start may download the model (~9 GB)
 MLX_PID=""
@@ -56,15 +62,23 @@ trap 'exit 130' INT TERM
 
 use_mock() {
   echo "WARNING: $1"
-  echo "         The demo starts in mock mode (synthetic answers, tag \"Mock\")."
-  export DEMO_MOCK=1
+  echo "         The demo starts with the mock backend (no model, tag \"Mock\")."
+  export APERTUS_MODE=mock
 }
 
+# --- Local model server (APERTUS_MODE=local) ------------------------------------
 start_local_model() {
   local base_url port model mlx_venv server
-  base_url=$(env_get APERTUS_BASE_URL)
+  base_url=$(env_get LOCAL_BASE_URL)
+  [ -n "$base_url" ] || base_url="http://localhost:1234/v1"
+  model=$(env_get LOCAL_MODEL)
 
-  # Only localhost endpoints are started here; anything else is used as is.
+  if [ -z "$model" ]; then
+    use_mock "APERTUS_MODE=local, but LOCAL_MODEL is empty in .env."
+    return 0
+  fi
+
+  # Only localhost servers are started here; anything else is used as is.
   local local_re='^https?://(localhost|127\.0\.0\.1):([0-9]+)'
   if [[ ! "$base_url" =~ $local_re ]]; then
     return 0
@@ -72,22 +86,15 @@ start_local_model() {
   port="${BASH_REMATCH[2]}"
 
   if curl -s -m 2 -o /dev/null "http://127.0.0.1:${port}/v1/models"; then
-    echo "Local Apertus server already running on port ${port} - using it."
+    echo "Local model server already running on port ${port} - using it."
     return 0
   fi
 
-  model=$(env_get APERTUS_MODEL)
-  [ -n "$model" ] || model=$(env_get APERTUS_MODEL_SMALL)
   mlx_venv=$(env_get MLX_VENV)
   mlx_venv="${mlx_venv/#\~/$HOME}"
   server="${mlx_venv}/bin/mlx_lm.server"
-
-  if [ -z "$model" ]; then
-    use_mock "APERTUS_BASE_URL is local, but no APERTUS_MODEL(_SMALL) is set in .env."
-    return 0
-  fi
   if [ -z "$mlx_venv" ] || [ ! -x "$server" ]; then
-    use_mock "No server on port ${port} and no mlx_lm.server found (set MLX_VENV in .env, see README)."
+    use_mock "No server on port ${port} and no mlx_lm.server found (start LM Studio, or set MLX_VENV in .env, see README)."
     return 0
   fi
 
@@ -114,27 +121,37 @@ start_local_model() {
   echo "Local Apertus server ready."
 }
 
-if [ "$(env_get DEMO_MOCK)" = "1" ]; then
-  export DEMO_MOCK=1
-elif [ -z "$(env_get APERTUS_BASE_URL)" ]; then
-  echo "NOTE: No model configured (APERTUS_BASE_URL in .env is empty)."
-  echo "      The demo starts in mock mode. For Apertus on a Mac, put this into .env"
-  echo "      (one-time MLX setup: README, section \"Apertus locally on a Mac\"):"
-  echo "        APERTUS_BASE_URL=http://localhost:8080/v1"
-  echo "        APERTUS_MODEL_SMALL=m1rkocasu/Apertus-v1.5-8B-text-MLX-8bit"
-  echo "        MLX_VENV=~/.venvs/apertus-mlx"
-  export DEMO_MOCK=1
-else
-  start_local_model
-fi
+remote_configured() {
+  [ -n "$(env_get APERTUS_BASE_URL)" ] && [ -n "$(env_get APERTUS_API_KEY)" ] && [ -n "$(env_get APERTUS_MODEL)" ]
+}
+
+MODE=$(env_get APERTUS_MODE | tr '[:upper:]' '[:lower:]')
+case "$MODE" in
+  local) start_local_model ;;
+  mock) export APERTUS_MODE=mock ;;
+  remote) ;;
+  "")
+    if ! remote_configured; then
+      echo "NOTE: No model configured in .env - the demo uses the mock backend."
+      echo "      For Apertus on a Mac via MLX (one-time setup: README), set in .env:"
+      echo "        APERTUS_MODE=local"
+      echo "        APERTUS_TOOL_MODE=json"
+      echo "        LOCAL_BASE_URL=http://localhost:8080/v1"
+      echo "        LOCAL_MODEL=m1rkocasu/Apertus-v1.5-8B-text-MLX-8bit"
+      echo "        MLX_VENV=~/.venvs/apertus-mlx"
+      export APERTUS_MODE=mock
+    fi
+    ;;
+  *) echo "WARNING: unknown APERTUS_MODE='${MODE}' (remote | local | mock)." ;;
+esac
 
 # --- Knowledge index (RAG) ------------------------------------------------------
 # Rebuilds only when documents in RAG_DOCS_DIRS changed. The first build
-# downloads the embedding model (~2.1 GB). Skipped in mock mode (not used).
-# A failure is not fatal: the demo then answers without sources.
-if [ "${DEMO_MOCK:-}" != "1" ]; then
-  if ! python -m knowledge.ingest --if-stale; then
-    echo "WARNING: Knowledge index could not be built - answers come without sources."
+# downloads the embedding model (~2.1 GB). Skipped with the mock backend: search
+# then uses the BM25 fallback in knowledge/store.py. A failure is not fatal.
+if [ "${APERTUS_MODE:-}" != "mock" ]; then
+  if ! "$PY" -m knowledge.ingest --if-stale; then
+    echo "WARNING: Knowledge index could not be built - search falls back to BM25."
   fi
 fi
 
@@ -143,4 +160,4 @@ fi
 # Address, port and theme come from .streamlit/config.toml (http://127.0.0.1:8501).
 # Not `exec`: the EXIT trap must still stop the local model server afterwards.
 echo "Starting demo at http://127.0.0.1:8501 (Ctrl+C to stop) ..."
-python -m streamlit run app/streamlit_app.py
+"$PY" -m streamlit run app/streamlit_app.py

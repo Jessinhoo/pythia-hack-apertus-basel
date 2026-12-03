@@ -8,6 +8,11 @@ Steps: PDF -> text per page (page number kept), Markdown/TXT as is; split at
 headings and paragraphs into chunks of ~CHUNK_CHARS; detect the language per
 chunk; embed with the local embedding model (core.model.embed); write
 chunks.jsonl, embeddings.npy and manifest.json to INDEX_DIR.
+
+Chunk ids follow docs/schnittstellen.md, section 3: "<file>#<n>", the file
+path relative to its document folder (just the name for top-level files).
+`location` is the page and/or heading, e.g. "Seite 2 · Sonderabfall".
+The same chunking feeds the BM25 fallback in knowledge/store.py.
 """
 
 from __future__ import annotations
@@ -22,6 +27,7 @@ from typing import Any
 
 from knowledge import config
 
+INDEX_FORMAT = 2  # bump when the chunk fields change, forces a rebuild
 HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 
 
@@ -36,6 +42,20 @@ def find_documents() -> list[Path]:
                 if p.is_file() and p.suffix.lower() in config.SUFFIXES and not p.name.startswith(".")
             ]
     return sorted(files)
+
+
+def file_id(path: Path) -> str:
+    """Path relative to its document folder, e.g. "sample_de.md"."""
+    for folder in config.DOCS_DIRS:
+        if path.is_relative_to(folder):
+            return path.relative_to(folder).as_posix()
+    return path.name
+
+
+def location(page: int | None, section: str | None, title: str) -> str:
+    """Human-readable place in the document: page and/or heading."""
+    parts = [f"Seite {page}" if page else "", section or ""]
+    return " · ".join(p for p in parts if p) or title
 
 
 def read_pages(path: Path) -> list[tuple[int | None, str]]:
@@ -143,7 +163,7 @@ def detect_language(text: str) -> str:
 def chunk_document(path: Path) -> list[dict[str, Any]]:
     pages = read_pages(path)
     title = doc_title(path, pages)
-    doc_id = path.relative_to(config.REPO_ROOT).as_posix() if path.is_relative_to(config.REPO_ROOT) else path.name
+    doc_id = file_id(path)
     chunks: list[dict[str, Any]] = []
     section: str | None = None
     for page, text in pages:
@@ -151,16 +171,16 @@ def chunk_document(path: Path) -> list[dict[str, Any]]:
             for body in pack(paragraphs):
                 if len(body.strip()) < 20:  # page numbers, stray headers
                     continue
+                heading = section if section != title else None
                 chunks.append(
                     {
                         "id": f"{doc_id}#{len(chunks)}",
                         "text": body,
-                        "doc_id": doc_id,
+                        "location": location(page, heading, title),
                         "title": title,
                         "page": page,
-                        "section": section if section != title else None,
+                        "section": heading,
                         "language": detect_language(body),
-                        "source_path": doc_id,
                     }
                 )
     return chunks
@@ -177,6 +197,7 @@ def manifest(files: list[Path]) -> dict[str, Any]:
     from core.model import embedding_model_name
 
     return {
+        "format": INDEX_FORMAT,
         "embedding_model": embedding_model_name(),
         "chunk_chars": config.CHUNK_CHARS,
         "files": {str(p): [p.stat().st_size, int(p.stat().st_mtime)] for p in files},
