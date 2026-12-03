@@ -10,7 +10,7 @@ Hackathon project built on [Apertus](https://www.swiss-ai.org/apertus), the open
 
 ## Status
 
-Setup phase. **The case will be announced on 04.12.** Until then the repo contains the scaffold and a demo stub.
+Setup phase. **The case will be announced on 04.12.** The agent core (HA07) is ready as a case-independent template: fixed pipeline on Apertus, tool calling, standard JSON output and a code verifier. It runs without any key (mock backend).
 
 ## Quick start
 
@@ -26,7 +26,16 @@ cp .env.example .env   # then fill in your values
 
 ## Architecture
 
-_Placeholder, follows once the case is known._
+```
+question -> [Apertus <-> tools]* -> standard JSON output -> verifier (code) -> result + audit log
+```
+
+- `core/model.py`: the only place that calls a model. `APERTUS_MODE=remote|local|mock`.
+- `core/pipeline.py`: at most 4 tool steps, then one JSON answer; one retry on invalid JSON.
+- `core/verifier.py`: every quote must appear verbatim in a retrieved chunk, else `needs_review`.
+- Interfaces: [`docs/schnittstellen.md`](docs/schnittstellen.md), decision: [`docs/adr/0002-agent-core-pipeline.md`](docs/adr/0002-agent-core-pipeline.md).
+
+Run the tests (offline): `.venv/bin/python -m unittest -v`
 
 ```
 app/        Frontend
