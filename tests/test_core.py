@@ -143,6 +143,17 @@ class PipelineGuardTest(unittest.TestCase):
         result = self._run_with([_TOOL_CALL, garbage, garbage])
         self.assertEqual(result["status"], "error")
 
+    def test_json_tool_call_with_tool_name_as_action(self):
+        # Seen with Apertus 8B via mlx_lm.server: tool name in "action".
+        call = {"role": "assistant", "content": json.dumps(
+            {"action": "search_knowledge", "name": "search_knowledge", "arguments": {"query": "Selbstbehalt Diebstahl"}})}
+        source = store.search("Selbstbehalt Diebstahl", 1)[0]
+        quote = "Der Selbstbehalt beträgt CHF 200 pro Schadenfall."
+        with mock.patch.dict(os.environ, {"APERTUS_TOOL_MODE": "json"}):
+            result = self._run_with([call, _final(quote, source["id"])])
+        self.assertEqual(result["meta"]["steps"][0]["tool"], "search_knowledge")
+        self.assertEqual(result["status"], "answered", result)
+
     def test_backend_exception_is_error_not_crash(self):
         with mock.patch("core.model.chat", side_effect=ConnectionError("endpoint down")):
             result = pipeline.run("Selbstbehalt?")

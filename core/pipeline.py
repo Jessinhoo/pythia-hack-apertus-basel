@@ -65,6 +65,15 @@ def _audit(record: dict[str, Any]) -> None:
         handle.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
+def _is_tool_action(data: dict[str, Any]) -> bool:
+    """JSON tool call. Apertus 8B (MLX) often writes the tool name into "action"
+    ({"action": "search_knowledge", "name": ..., "arguments": ...}) instead of
+    "tool"; anything with name + arguments that is not "final" counts too."""
+    if data.get("action") == "tool":
+        return True
+    return data.get("action") != "final" and "name" in data and isinstance(data.get("arguments"), dict)
+
+
 def _collect_sources(result: dict[str, Any], sources: dict[str, str]) -> None:
     if result.get("ok"):
         for hit in result.get("result", {}).get("hits", []):
@@ -107,7 +116,7 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
             messages.append({"role": "assistant", "content": content})
             try:
                 data = extract_json(content)
-                if data.get("action") == "tool":
+                if _is_tool_action(data):
                     name = str(data.get("name", ""))
                     result = registry.execute(name, data.get("arguments", {}))
                     _collect_sources(result, sources)

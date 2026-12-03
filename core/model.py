@@ -14,19 +14,33 @@ Three backends, selected with APERTUS_MODE:
 
 If APERTUS_MODE is not set, ``remote`` is used when it is fully configured,
 otherwise ``mock``.
+
+`embed()` runs the local embedding model for retrieval (knowledge/), so that
+model calls stay in this one module as well. No external API is used for it.
+
+Empty values in .env (e.g. "APERTUS_TIMEOUT_S=") count as "not set".
 """
 
 from __future__ import annotations
 
 import os
-from typing import Any
+import threading
+from functools import lru_cache
+from typing import TYPE_CHECKING, Any
 
 import requests
 from dotenv import load_dotenv
 
+if TYPE_CHECKING:
+    import numpy as np
+
 load_dotenv()
 
 DEFAULT_TIMEOUT_S = 120
+DEFAULT_EMBEDDING_MODEL = "BAAI/bge-m3"
+# Local Apertus (MLX, LM Studio): thinking off, or the reasoning can use up
+# max_tokens and leave no answer; tool calling also needs thinking off.
+LOCAL_DEFAULTS: dict[str, Any] = {"chat_template_kwargs": {"enable_thinking": False}, "max_tokens": 1024}
 MODES = ("remote", "local", "mock")
 
 
@@ -56,12 +70,12 @@ def _remote_config(small: bool = False) -> tuple[str, str, str]:
 
 
 def _local_config() -> tuple[str, str, str]:
-    base_url = os.getenv("LOCAL_BASE_URL", "http://localhost:1234/v1").rstrip("/")
+    base_url = (os.getenv("LOCAL_BASE_URL") or "http://localhost:1234/v1").rstrip("/")
     model = os.getenv("LOCAL_MODEL", "")
     if not model:
         raise ModelConfigError("Missing LOCAL_MODEL in .env (see .env.example)")
     # Local servers usually ignore the key, but the header must be present.
-    return base_url, os.getenv("LOCAL_API_KEY", "local"), model
+    return base_url, os.getenv("LOCAL_API_KEY") or "local", model
 
 
 def is_configured(small: bool = False) -> bool:
@@ -119,6 +133,7 @@ def chat(
 
     if active == "local":
         base_url, api_key, model = _local_config()
+        params = {**LOCAL_DEFAULTS, **params}
     else:
         base_url, api_key, model = _remote_config(small)
 
@@ -130,7 +145,50 @@ def chat(
         f"{base_url}/chat/completions",
         headers={"Authorization": f"Bearer {api_key}"},
         json=payload,
-        timeout=DEFAULT_TIMEOUT_S,
+        timeout=float(os.getenv("APERTUS_TIMEOUT_S") or DEFAULT_TIMEOUT_S),
     )
     response.raise_for_status()
     return response.json()["choices"][0]["message"]
+
+
+# --- Embeddings (local) ----------------------------------------------------------
+def embedding_model_name() -> str:
+    """Embedding model from EMBEDDING_MODEL, default BAAI/bge-m3 (multilingual)."""
+    return os.getenv("EMBEDDING_MODEL") or DEFAULT_EMBEDDING_MODEL
+
+
+_embedder_lock = threading.Lock()
+
+
+@lru_cache(maxsize=1)
+def _load_embedder(name: str) -> Any:
+    # Imported lazily: torch takes seconds to load and is only needed for RAG.
+    from sentence_transformers import SentenceTransformer
+
+    return SentenceTransformer(name)
+
+
+def _embedder(name: str) -> Any:
+    # The lock stops a warm-up thread and a first question loading it twice.
+    with _embedder_lock:
+        return _load_embedder(name)
+
+
+def embed(texts: list[str], *, query: bool = False) -> np.ndarray:
+    """Return L2-normalised embeddings, one row per text.
+
+    Args:
+        texts: Passages to index, or a search query.
+        query: True for search queries. e5 models need different prefixes for
+            queries and passages; bge-m3 needs none.
+    """
+    name = embedding_model_name()
+    if "e5" in name.lower():
+        texts = [("query: " if query else "passage: ") + t for t in texts]
+    return _embedder(name).encode(
+        texts,
+        normalize_embeddings=True,
+        convert_to_numpy=True,
+        batch_size=16,
+        show_progress_bar=len(texts) > 32,
+    )

@@ -1,0 +1,18 @@
+# Streamlit settings for the demo. Colors are NOT set here: all branding comes
+# from app/tokens.css (see app/theme.css). Do not add hex values to this file.
+
+[theme]
+# Always light, never follow the OS dark mode (the palette is defined for light).
+base = "light"
+
+[server]
+# No interactive e-mail prompt on first start, no browser auto-open.
+headless = true
+address = "127.0.0.1"
+port = 8501
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"

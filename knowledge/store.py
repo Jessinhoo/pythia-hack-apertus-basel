@@ -1,11 +1,16 @@
-"""Minimal keyword retrieval (BM25) over Markdown files in `knowledge/docs/`.
+"""Knowledge retrieval: the one entry point is `search` (docs/schnittstellen.md, section 3).
 
-Placeholder until HA08 (RAG with embeddings) lands. The interface is what the
-rest of the code depends on, see docs/schnittstellen.md, section 3:
+    search(query, k) -> list[{"id", "text", "location", "score"}], best first
 
-    search(query, k) -> list[{"id", "text", "location", "score"}]
+Two backends, same chunks, same ids and locations (chunking: knowledge/ingest.py):
 
-Chunks are paragraphs; `location` is the nearest Markdown heading.
+- ``vector`` (HA08): local bge-m3 embeddings, see knowledge/vector.py. Used as
+  soon as an index exists (`python -m knowledge.ingest`, run_demo.sh builds it).
+  Returns [] when nothing is relevant enough, so the pipeline abstains.
+- ``bm25`` (HA07 placeholder): keyword search, no model download. Fallback
+  while no index is built, e.g. in a fresh clone or in mock mode.
+
+Documents: RAG_DOCS_DIRS (default data/docs, data/raw); PDF, Markdown, TXT.
 """
 
 from __future__ import annotations
@@ -15,9 +20,9 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
-from pathlib import Path
 
-DOCS_DIR = Path(__file__).resolve().parent / "docs"
+from knowledge import ingest, vector
+
 _TOKEN = re.compile(r"\w+", flags=re.UNICODE)
 
 
@@ -26,30 +31,20 @@ class Chunk:
     id: str
     text: str
     location: str
+    title: str = ""
 
 
 def tokenize(text: str) -> list[str]:
     return [token for token in _TOKEN.findall(text.lower()) if len(token) > 1]
 
 
-def load_chunks(docs_dir: Path = DOCS_DIR) -> list[Chunk]:
-    chunks: list[Chunk] = []
-    for path in sorted(docs_dir.glob("*.md")):
-        heading = path.stem
-        index = 0
-        for block in re.split(r"\n\s*\n", path.read_text(encoding="utf-8")):
-            block = block.strip()
-            if not block:
-                continue
-            if block.startswith("#"):
-                first, _, rest = block.partition("\n")
-                heading = first.lstrip("#").strip()
-                block = rest.strip()
-                if not block:
-                    continue
-            chunks.append(Chunk(id=f"{path.name}#{index}", text=block, location=heading))
-            index += 1
-    return chunks
+def load_chunks() -> list[Chunk]:
+    """All chunks of all documents, chunked exactly like the vector index."""
+    return [
+        Chunk(id=c["id"], text=c["text"], location=c["location"], title=c["title"])
+        for path in ingest.find_documents()
+        for c in ingest.chunk_document(path)
+    ]
 
 
 class BM25Index:
@@ -90,5 +85,24 @@ def default_index() -> BM25Index:
     return BM25Index(load_chunks())
 
 
+def backend() -> str:
+    """Active search backend: 'vector' if an index is built, else 'bm25'."""
+    return "vector" if vector.is_ready() else "bm25"
+
+
 def search(query: str, k: int = 3) -> list[dict]:
+    if backend() == "vector":
+        return vector.search(query, k)
     return default_index().search(query, k)
+
+
+def document_title(source_id: str) -> str:
+    """Title of the document a chunk id belongs to (for display), else the file name."""
+    if vector.is_ready():
+        chunks = vector.load()[0]
+    else:
+        chunks = [{"id": c.id, "title": c.title} for c in default_index().chunks]
+    for chunk in chunks:
+        if chunk["id"] == source_id:
+            return chunk["title"]
+    return source_id.split("#", 1)[0]

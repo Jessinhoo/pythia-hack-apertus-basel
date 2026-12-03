@@ -1,0 +1,208 @@
+"""Streamlit demo frontend (HA09), styled with the shared Pythia design tokens.
+
+Start with `./scripts/run_demo.sh`. Branding rules: tab "Branding" of the
+project sheet. Colors, fonts, spacing, radius and the focus ring come from
+`tokens.css` only; `theme.css` maps them onto Streamlit's widgets.
+"""
+
+from __future__ import annotations
+
+import html
+import logging
+import threading
+from pathlib import Path
+from typing import Any
+
+import streamlit as st
+
+from app import mock
+from core import pipeline
+from knowledge import store
+
+APP_DIR = Path(__file__).parent
+log = logging.getLogger(__name__)
+
+# --- UI strings (all in one place) -------------------------------------------
+TITLE = "PYTHIA"
+EYEBROW = "Built on Apertus"
+LABEL_QUESTION = "Deine Frage"
+BTN_ASK = "Fragen"
+BTN_CLEAR = "Leeren"
+LOADING = "Apertus antwortet"
+ERROR_LABEL = "Fehler"
+ERROR_TEXT = "Die Antwort konnte nicht erstellt werden."
+ERROR_HINT = "Prüfe die Verbindung und stelle die Frage noch einmal."
+SOURCES = "Quellen"
+NO_SOURCES = "Keine Quelle für diese Antwort."
+MOCK_TAG = "Mock"
+LIVE_TAG = "Apertus"
+VERIFIED = "Zitate geprüft"
+REVIEW_LABEL = "Nicht bestätigt"
+REVIEW_TEXT = "Mindestens ein Zitat steht so nicht in den Quellen. Bitte die Antwort selbst prüfen."
+FOOTER = "Team Pythia · Built on Apertus · Studentisches Projekt"
+
+# The error icon is drawn in theme.css (.app-error__icon): st.html strips inline SVG.
+ERROR_ICON = '<span class="app-error__icon" aria-hidden="true"></span>'
+
+
+def esc(value: Any) -> str:
+    """Escape any dynamic text before it goes into HTML."""
+    return html.escape(str(value), quote=True)
+
+
+# --- Styling -------------------------------------------------------------------
+def load_styles() -> None:
+    """Inject tokens.css exactly once, then the Streamlit mapping in theme.css."""
+    tokens = (APP_DIR / "tokens.css").read_text(encoding="utf-8")
+    theme = (APP_DIR / "theme.css").read_text(encoding="utf-8")
+    st.html(f"<style>{tokens}</style><style>{theme}</style>")
+
+
+# --- Rendering -----------------------------------------------------------------
+def header() -> None:
+    st.html(
+        '<header class="app-band app-band--header">'
+        f'<p class="py-eyebrow">{esc(EYEBROW)}</p>'
+        f'<h1 class="py-h1 app-wordmark">{esc(TITLE)}</h1>'
+        "</header>"
+    )
+
+
+def footer() -> None:
+    st.html(f'<footer class="app-band app-band--footer"><p>{esc(FOOTER)}</p></footer>')
+
+
+def loading_html() -> str:
+    return (
+        '<div class="py-card app-loading" role="status">'
+        f"<p>{esc(LOADING)}</p>"
+        '<div class="app-progress" aria-hidden="true"><div class="app-progress__bar"></div></div>'
+        "</div>"
+    )
+
+
+def error_html() -> str:
+    return (
+        '<div class="app-error" role="alert">'
+        f'<div class="app-error__head">{ERROR_ICON}<strong>{esc(ERROR_LABEL)}</strong></div>'
+        f"<p>{esc(ERROR_TEXT)}</p>"
+        f"<p>{esc(ERROR_HINT)}</p>"
+        "</div>"
+    )
+
+
+def sources_html(citations: list[dict[str, Any]]) -> str:
+    """Source block under every answer, also when there are no sources:
+    document, location and the verbatim quote the verifier checked."""
+    if citations:
+        items = "".join(
+            f"<li><strong>{esc(store.document_title(c['source']))}</strong>"
+            + (f", {esc(c['location'])}" if c.get("location") else "")
+            + (f'<br><q class="app-quote">{esc(c["quote"])}</q>' if c.get("quote") else "")
+            + "</li>"
+            for c in citations
+        )
+        body = f"<ul>{items}</ul>"
+    else:
+        body = f"<p>{esc(NO_SOURCES)}</p>"
+    return f'<aside class="py-sources" aria-label="{esc(SOURCES)}"><h2>{esc(SOURCES)}</h2>{body}</aside>'
+
+
+def answer_html(result: dict[str, Any]) -> str:
+    """answered / needs_review / abstained (docs/schnittstellen.md, section 2).
+    Only `answered` is shown as confirmed; `needs_review` carries a warning."""
+    meta = result.get("meta", {})
+    seconds = f"{meta.get('latency_ms', 0) / 1000:.1f} s"
+    tag = MOCK_TAG if meta.get("backend") == "mock" else f"{LIVE_TAG} · {seconds}"
+    if result["status"] == "answered":
+        tag += f" · {VERIFIED}"
+    review = ""
+    if result["status"] == "needs_review":
+        review = (
+            '<div class="app-review" role="note">'
+            f'<div class="app-review__head">{ERROR_ICON}<strong>{esc(REVIEW_LABEL)}</strong></div>'
+            f"<p>{esc(REVIEW_TEXT)}</p>"
+            "</div>"
+        )
+    return (
+        '<article class="py-card app-answer">'
+        f'<span class="py-tag">{esc(tag)}</span>'
+        f"{review}"
+        f'<p class="app-answer__text">{esc(result["answer"])}</p>'
+        f"{sources_html(result.get('citations', []))}"
+        "</article>"
+    )
+
+
+def _warm_up() -> None:
+    if store.backend() == "vector":
+        store.search("warm-up", 1)
+
+
+@st.cache_resource
+def warm_up_backend() -> threading.Thread:
+    """Load the embedding model (~10-30 s) once per server in the background,
+    so the page renders at once and the first question is fast."""
+    thread = threading.Thread(target=_warm_up, name="warm-up", daemon=True)
+    thread.start()
+    return thread
+
+
+# --- State ---------------------------------------------------------------------
+def _clear() -> None:
+    st.session_state["question"] = ""
+    st.session_state["result"] = None
+    st.session_state["error"] = False
+
+
+def main() -> None:
+    st.set_page_config(page_title="Pythia", layout="centered", initial_sidebar_state="collapsed")
+    load_styles()
+    warm_up_backend()
+
+    st.session_state.setdefault("result", None)
+    st.session_state.setdefault("error", False)
+
+    header()
+
+    with st.form("ask_form", border=True):
+        question = st.text_area(LABEL_QUESTION, key="question", height=120)
+        col_ask, col_clear, _ = st.columns([1, 1, 4])
+        asked = col_ask.form_submit_button(BTN_ASK, type="primary")
+        col_clear.form_submit_button(BTN_CLEAR, type="secondary", on_click=_clear)
+
+    slot = st.empty()
+
+    if asked and question.strip():
+        slot.html(loading_html())
+        try:
+            result = pipeline.run(question.strip())
+        except Exception:  # noqa: BLE001 - run() returns errors, but never crash the page
+            log.exception("Pipeline crashed")
+            result = None
+        if result is None or result["status"] == "error":
+            if result is not None:
+                log.warning("Pipeline error (run %s): %s", result["meta"].get("run_id"), result["answer"])
+            st.session_state["result"] = None
+            st.session_state["error"] = True
+        else:
+            st.session_state["result"] = result
+            st.session_state["error"] = False
+
+    # Preview a state without typing: ?state=loading | error | answer | review | abstained
+    preview = st.query_params.get("state")
+    if preview == "loading":
+        slot.html(loading_html())
+    elif preview == "error" or st.session_state["error"]:
+        slot.html(error_html())
+    elif preview in ("answer", "review", "abstained"):
+        slot.html(answer_html(mock.sample(preview)))
+    elif st.session_state["result"] is not None:
+        slot.html(answer_html(st.session_state["result"]))
+    else:
+        slot.empty()
+
+    footer()
+
+
+main()

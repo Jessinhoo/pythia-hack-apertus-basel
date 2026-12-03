@@ -10,7 +10,11 @@ Hackathon project built on [Apertus](https://www.swiss-ai.org/apertus), the open
 
 ## Status
 
-Setup phase. **The case will be announced on 04.12.** The agent core (HA07) is ready as a case-independent template: fixed pipeline on Apertus, tool calling, standard JSON output and a code verifier. It runs without any key (mock backend).
+Setup phase. **The case will be announced on 04.12.** Ready as a case-independent template:
+
+- agent core (HA07): fixed pipeline on Apertus, tool calling, standard JSON output and a code verifier; runs without any key (mock backend),
+- knowledge base (HA08): multilingual vector search with page/section sources,
+- Streamlit frontend (HA09) with the Pythia design tokens.
 
 ## Quick start
 
@@ -22,7 +26,46 @@ cp .env.example .env   # then fill in your values
 ./scripts/run_demo.sh
 ```
 
-`./scripts/run_demo.sh` alone also works: it creates the venv, installs requirements and copies `.env` if missing.
+`./scripts/run_demo.sh` alone also works: it creates the venv, installs requirements, copies `.env` if missing and serves the demo at http://127.0.0.1:8501.
+
+Without a model in `.env`, the demo uses the offline mock backend (tag "Mock"); `APERTUS_MODE=mock` forces it. Without a browser: `.venv/bin/python -m app.demo "your question"`.
+
+### Apertus locally on a Mac (MLX)
+
+Runs the 8B model on Apple Silicon behind an OpenAI-compatible server (`mlx_lm.server`). One-time setup, in a separate venv (not the demo's `.venv`):
+
+```bash
+python3 -m venv ~/.venvs/apertus-mlx
+~/.venvs/apertus-mlx/bin/pip install --upgrade pip mlx-lm
+```
+
+Then, in `.env`:
+
+```
+APERTUS_MODE=local
+APERTUS_TOOL_MODE=json
+LOCAL_BASE_URL=http://localhost:8080/v1
+LOCAL_MODEL=m1rkocasu/Apertus-v1.5-8B-text-MLX-8bit
+MLX_VENV=~/.venvs/apertus-mlx
+```
+
+From then on `./scripts/run_demo.sh` is all you need: if nothing listens on the local port, it starts `mlx_lm.server` (log in `logs/mlx_server.log`, first start downloads ~9 GB) and stops it again on Ctrl+C. A server you started yourself (or LM Studio) is reused and left running. If the local server cannot start, the demo falls back to the mock backend and says so. For local servers `core/model.py` turns Apertus' thinking mode off (otherwise reasoning can use up the token limit and tool calling fails). `APERTUS_TOOL_MODE=json` is needed with MLX: `mlx_lm.server` does not parse Apertus' native tool calls (tested 03.12.: the model answered without searching and invented a source, which the verifier flagged).
+
+### Knowledge base (RAG)
+
+Answers cite their sources (document, page or section). Put documents (`.pdf`, `.md`, `.txt`) into:
+
+- `data/docs/` for public or synthetic documents (committed; contains five synthetic samples),
+- `data/raw/` for case documents that must not go into the public repo (gitignored).
+
+`./scripts/run_demo.sh` rebuilds the index when documents change (first build downloads the embedding model `BAAI/bge-m3`, ~2.1 GB). Manually:
+
+```bash
+python -m knowledge.ingest     # build the index (knowledge/index/, gitignored)
+python -m eval.rag_smoke       # retrieval check on the synthetic samples
+```
+
+Entry point for code: `knowledge.store.search(query, k)` (`docs/schnittstellen.md`, section 3). With an index it uses vector search; if nothing passes the relevance threshold (`RAG_MIN_SCORE`) it returns no hit and the pipeline abstains instead of guessing. Without an index (fresh clone, mock backend) it falls back to BM25. Design: `docs/adr/0003-rag-vector-search.md`.
 
 ## Architecture
 
@@ -33,19 +76,21 @@ question -> [Apertus <-> tools]* -> standard JSON output -> verifier (code) -> r
 - `core/model.py`: the only place that calls a model. `APERTUS_MODE=remote|local|mock`.
 - `core/pipeline.py`: at most 4 tool steps, then one JSON answer; one retry on invalid JSON.
 - `core/verifier.py`: every quote must appear verbatim in a retrieved chunk, else `needs_review`.
-- Interfaces: [`docs/schnittstellen.md`](docs/schnittstellen.md), decision: [`docs/adr/0002-agent-core-pipeline.md`](docs/adr/0002-agent-core-pipeline.md).
+- `knowledge/store.py`: `search(query, k)` for the `search_knowledge` tool; vector search (HA08), BM25 fallback.
+- Interfaces: [`docs/schnittstellen.md`](docs/schnittstellen.md), decisions: [`docs/adr/`](docs/adr/) (0001 frontend, 0002 agent core, 0003 RAG).
 
 Run the tests (offline): `.venv/bin/python -m unittest -v`
 
 ```
-app/        Frontend
-core/       Pipeline and model adapter (core/model.py is the only place that calls the model)
+app/        Streamlit frontend (streamlit_app.py), design tokens (tokens.css, theme.css), CLI demo (demo.py)
+core/       Agent pipeline, verifier, schemas, model adapter (model.py is the only place that calls a model)
 tools/      Tools the model can call
-knowledge/  Retrieval (RAG)
-eval/       Test set and results.csv
-data/       Public or synthetic data only
+knowledge/  Retrieval (RAG): store.search(query, k) is the entry point; ingest.py builds the vector index
+eval/       Test set, results.csv, rag_smoke.py (retrieval check)
+data/       docs/: public or synthetic documents; raw/: case data (gitignored)
 docs/       Interfaces (schnittstellen.md) and ADRs (adr/)
-scripts/    Helper scripts, incl. run_demo.sh
+scripts/    run_demo.sh, make_sample_pdf.py
+tests/      Offline unit tests (python -m unittest)
 ```
 
 ## License
