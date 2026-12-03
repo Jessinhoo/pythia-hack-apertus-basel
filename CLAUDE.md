@@ -8,6 +8,12 @@
 - Every PR contains `Closes #<issue>`, the sheet task ID and a section "Decision & rejected alternative".
 - Use the templates in `.github/`.
 
+## Work log (Arbeitslog)
+- As soon as part of a sheet task (`HA<xx>`) is solved (tested and committed), add an entry to the tab "Arbeitslog" in the project sheet. Do this without being asked, at the end of that piece of work.
+- Read the tab's header row first and fill its columns. If there is no fixed layout: date, task ID, what was done, branch/commit, test result, open points.
+- One entry per solved part; facts only (what works, what was tested, what is open). No secrets or personal data.
+- The sheet link is not in the repo (public): it is in the local `.env` as `PROJECT_SHEET_URL`. If it is missing or there is no access, ask the user for it and put the drafted entry into the answer instead.
+
 ## Language
 - Code, comments and documentation: English.
 - Answers to the team: German, Swiss spelling (no "ß", use "ss").
