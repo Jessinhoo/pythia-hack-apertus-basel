@@ -34,6 +34,13 @@ ERROR_TEXT = "Die Antwort konnte nicht erstellt werden."
 ERROR_HINT = "Prüfe die Verbindung und stelle die Frage noch einmal."
 SOURCES = "Quellen"
 NO_SOURCES = "Keine Quelle für diese Antwort."
+ABSTAIN_TAG = "Keine Quelle"
+ABSTAIN_TEXT = "Dazu finde ich in den hinterlegten Dokumenten keine Quelle."
+ABSTAIN_HINT = (
+    "Pythia beantwortet nur, was sich mit diesen Dokumenten belegen lässt. "
+    "Formuliere die Frage anders oder frag zu einem dieser Themen."
+)
+SEARCHED = "Durchsucht"
 MOCK_TAG = "Mock"
 LIVE_TAG = "Apertus"
 VERIFIED = "Zitate geprüft"
@@ -108,6 +115,33 @@ def sources_html(citations: list[dict[str, Any]]) -> str:
     return f'<aside class="py-sources" aria-label="{esc(SOURCES)}"><h2>{esc(SOURCES)}</h2>{body}</aside>'
 
 
+def searched_titles() -> list[str]:
+    """Documents the search covered; [] if they cannot be listed (never crash the page)."""
+    try:
+        return store.document_titles()
+    except Exception:  # noqa: BLE001 - a broken index must not hide the answer
+        log.exception("Could not list documents")
+        return []
+
+
+def abstained_html(titles: list[str]) -> str:
+    """Fixed text for `abstained` instead of the model's own wording: says
+    clearly that the documents hold no source and which documents were searched."""
+    if titles:
+        items = "".join(f"<li>{esc(t)}</li>" for t in titles)
+        searched = (
+            f'<aside class="py-sources" aria-label="{esc(SEARCHED)}">'
+            f"<h2>{esc(SEARCHED)}</h2><ul>{items}</ul></aside>"
+        )
+    else:
+        searched = sources_html([])
+    return (
+        f'<p class="app-answer__text">{esc(ABSTAIN_TEXT)}</p>'
+        f"<p>{esc(ABSTAIN_HINT)}</p>"
+        f"{searched}"
+    )
+
+
 def answer_html(result: dict[str, Any]) -> str:
     """answered / needs_review / abstained (docs/schnittstellen.md, section 2).
     Only `answered` is shown as confirmed; `needs_review` carries a warning."""
@@ -116,6 +150,14 @@ def answer_html(result: dict[str, Any]) -> str:
     tag = MOCK_TAG if meta.get("backend") == "mock" else f"{LIVE_TAG} · {seconds}"
     if result["status"] == "answered":
         tag += f" · {VERIFIED}"
+    elif result["status"] == "abstained":
+        tag += f" · {ABSTAIN_TAG}"
+        return (
+            '<article class="py-card app-answer">'
+            f'<span class="py-tag">{esc(tag)}</span>'
+            f"{abstained_html(searched_titles())}"
+            "</article>"
+        )
     review = ""
     if result["status"] == "needs_review":
         review = (
