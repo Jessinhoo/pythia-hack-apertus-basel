@@ -10,6 +10,7 @@ from __future__ import annotations
 import html
 import logging
 import os
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -100,7 +101,8 @@ def sources_html(sources: list[dict[str, Any]]) -> str:
             + "</li>"
             for s in sources
         )
-        body = f"<ul>{items}</ul>"
+        # Numbered: position n matches the [n] citations in the answer.
+        body = f"<ol>{items}</ol>"
     else:
         body = f"<p>{esc(NO_SOURCES)}</p>"
     return f'<aside class="py-sources" aria-label="{esc(SOURCES)}"><h2>{esc(SOURCES)}</h2>{body}</aside>'
@@ -117,6 +119,15 @@ def answer_html(result: dict[str, Any], is_mock: bool = USE_MOCK) -> str:
     )
 
 
+@st.cache_resource
+def warm_up_backend() -> threading.Thread:
+    """Load the embedding model once per server in the background, so the
+    page renders at once and the first question is fast."""
+    thread = threading.Thread(target=pipeline.warm_up, name="warm-up", daemon=True)
+    thread.start()
+    return thread
+
+
 # --- State ---------------------------------------------------------------------
 def _clear() -> None:
     st.session_state["question"] = ""
@@ -127,6 +138,8 @@ def _clear() -> None:
 def main() -> None:
     st.set_page_config(page_title="Pythia", layout="centered", initial_sidebar_state="collapsed")
     load_styles()
+    if not USE_MOCK:
+        warm_up_backend()
 
     st.session_state.setdefault("result", None)
     st.session_state.setdefault("error", False)

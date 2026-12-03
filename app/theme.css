@@ -176,7 +176,8 @@
   line-height: 1.6;
   text-transform: uppercase;
 }
-.stApp .py-sources ul { margin: 0; padding-left: var(--py-space-3); }
+.stApp .py-sources ul,
+.stApp .py-sources ol { margin: 0; padding-left: var(--py-space-3); }
 .stApp .py-sources p { margin: 0; font-size: inherit; }
 .stApp .py-sources strong { color: var(--py-navy-900); }
 

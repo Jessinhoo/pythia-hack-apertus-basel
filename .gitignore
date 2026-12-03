@@ -18,6 +18,8 @@ venv/
 
 # Data (raw data never goes into the repo)
 data/raw/
+# Generated knowledge index: contains the document text (python -m knowledge.ingest)
+knowledge/index/
 
 # Logs
 *.log

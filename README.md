@@ -45,6 +45,22 @@ MLX_VENV=~/.venvs/apertus-mlx
 
 From then on `./scripts/run_demo.sh` is all you need: if nothing listens on the local port, it starts `mlx_lm.server` (log in `logs/mlx_server.log`, first start downloads ~9 GB) and stops it again on Ctrl+C. A server you started yourself is reused and left running. With a remote `APERTUS_BASE_URL` no local server is started. If the local server cannot start, the demo falls back to mock mode and says so.
 
+### Knowledge base (RAG)
+
+Answers cite their sources (document, page or section). Put documents (`.pdf`, `.md`, `.txt`) into:
+
+- `data/docs/` for public or synthetic documents (committed; contains three synthetic samples),
+- `data/raw/` for case documents that must not go into the public repo (gitignored).
+
+`./scripts/run_demo.sh` rebuilds the index when documents change (first build downloads the embedding model `BAAI/bge-m3`, ~2.1 GB). Manually:
+
+```bash
+python -m knowledge.ingest     # build the index (knowledge/index/, gitignored)
+python -m eval.rag_smoke       # retrieval check on the synthetic samples
+```
+
+If no document passes the relevance threshold (`RAG_MIN_SCORE`), the demo answers "no source" instead of guessing. Design: `docs/adr/0002-rag-vector-search.md`.
+
 ## Architecture
 
 _Placeholder, follows once the case is known._
@@ -53,7 +69,7 @@ _Placeholder, follows once the case is known._
 app/        Streamlit frontend (streamlit_app.py), design tokens (tokens.css, theme.css), mock backend
 core/       Pipeline and model adapter (core/model.py is the only place that calls the model)
 tools/      Tools the model can call
-knowledge/  Retrieval (RAG)
+knowledge/  Retrieval (RAG): ingest.py builds the index, search.py answers search(query, k, language)
 eval/       Test set and results.csv
 data/       Public or synthetic data only
 docs/       Interfaces (schnittstellen.md) and ADRs (adr/)

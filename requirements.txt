@@ -2,3 +2,8 @@ python-dotenv>=1.0
 requests>=2.31
 # Pinned to one minor version: app/theme.css targets its data-testid markup.
 streamlit~=1.67.0
+
+# Knowledge base (RAG): local embeddings, PDF -> text, language detection
+sentence-transformers>=5,<7
+pymupdf4llm>=0.2
+langdetect>=1.0.9

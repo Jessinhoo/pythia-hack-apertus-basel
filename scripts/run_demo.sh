@@ -118,6 +118,14 @@ if [ "${DEMO_MOCK:-}" != "1" ] && [ "$(env_get DEMO_MOCK)" != "1" ]; then
   start_local_model
 fi
 
+# --- Knowledge index (RAG) ------------------------------------------------------
+# Rebuilds only when documents in RAG_DOCS_DIRS changed. The first build
+# downloads the embedding model (~2.1 GB). A failure is not fatal: the demo
+# then answers without sources.
+if ! python -m knowledge.ingest --if-stale; then
+  echo "WARNING: Knowledge index could not be built - answers come without sources."
+fi
+
 # --- App -------------------------------------------------------------------------
 # `python -m` puts the repo root on sys.path, so `app` and `core` import cleanly.
 # Address, port and theme come from .streamlit/config.toml (http://127.0.0.1:8501).
