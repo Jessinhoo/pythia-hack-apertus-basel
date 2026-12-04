@@ -159,6 +159,21 @@ if [ "${LLM_MODE:-}" != "mock" ]; then
   fi
 fi
 
+# --- Speech-to-text (Whisper) ----------------------------------------------------
+# Installs faster-whisper (without onnxruntime, see requirements.txt) and downloads the
+# Whisper model once, before the app starts, so the first spoken question is not slow.
+# Skip with STT_PREFETCH=0. A failure is not fatal: the demo then runs with text input.
+if [ "$(env_get STT_PREFETCH)" != "0" ]; then
+  if ! "$PY" -c "import faster_whisper" 2>/dev/null; then
+    echo "Installing faster-whisper ..."
+    "$PY" -m pip install --quiet --disable-pip-version-check --no-deps faster-whisper==1.2.1 || true
+  fi
+  echo "Preparing Whisper (first run downloads ~1.6 GB) ..."
+  if ! "$PY" -m speech.prefetch; then
+    echo "WARNING: Whisper is not ready - the demo starts without speech input."
+  fi
+fi
+
 # --- App -------------------------------------------------------------------------
 # `python -m` puts the repo root on sys.path, so `app` and `core` import cleanly.
 # Address, port and theme come from .streamlit/config.toml (http://127.0.0.1:8501).

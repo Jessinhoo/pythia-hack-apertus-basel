@@ -9,7 +9,7 @@ Settings (.env, all optional):
     STT_MODEL      default deepdml/faster-whisper-large-v3-turbo-ct2 (MIT, ~1.6 GB, downloaded once)
     STT_DEVICE     auto | cpu | cuda (default auto)
     STT_COMPUTE    int8 | float16 | float32 (default int8)
-    STT_LANGUAGES  allowed languages, comma-separated (default de,fr)
+    STT_LANGUAGES  allowed languages, comma-separated (default de,fr,it)
 
 Swiss German has no written standard: Whisper writes it as Standard German,
 which is what the pipeline needs. Domain words go in as a prompt so that
@@ -46,7 +46,7 @@ def model_name() -> str:
 
 
 def allowed_languages() -> list[str]:
-    return [code.strip() for code in _setting("STT_LANGUAGES", "de,fr").split(",") if code.strip()]
+    return [code.strip() for code in _setting("STT_LANGUAGES", "de,fr,it").split(",") if code.strip()]
 
 
 @lru_cache(maxsize=1)

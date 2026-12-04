@@ -101,7 +101,9 @@ tests/      Offline unit tests (python -m unittest)
 
 Apertus does not take audio, so questions are transcribed first with an open-weights Whisper model
 (`deepdml/faster-whisper-large-v3-turbo-ct2`, MIT, ~1.6 GB, downloaded once into the Hugging Face cache, runs on CPU).
-Language is detected and restricted to `STT_LANGUAGES` (default `de,fr`); Swiss German comes out as Standard German.
+Language is detected and restricted to `STT_LANGUAGES` (default `de,fr,it`); Swiss German comes out as Standard German.
+`run_demo.sh` installs faster-whisper and downloads the model before the app starts (`python -m speech.prefetch`,
+retries on a broken connection). If that fails, the demo still starts, without speech input. `STT_PREFETCH=0` skips it.
 
 ```bash
 cd src
