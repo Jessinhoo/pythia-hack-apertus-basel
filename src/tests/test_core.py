@@ -355,6 +355,20 @@ class DirectCalculationTest(unittest.TestCase):
         self.assertTrue(any(s.get("calc_mismatch") for s in result["meta"]["steps"]))
 
 
+class FranchiseSpentTest(unittest.TestCase):
+    def test_apertus_missing_spent_franchise_is_computed_in_code_without_second_call(self):
+        question = ("Meine Franchise von 2000 Franken ist dieses Jahr schon aufgebraucht. Jetzt kommt noch eine "
+                    "Rechnung über 400 Franken. Wie viel zahle ich davon?")
+        call = {"role": "assistant", "content": None, "tool_calls": [{"id": "c1", "type": "function", "function": {
+            "name": "calculate_cost_share", "arguments": json.dumps({"costs": 400, "franchise": 2000})}}]}
+        with mock.patch("core.model.chat", side_effect=[call]) as chat:
+            result = pipeline.run(question)
+        self.assertEqual(chat.call_count, 1)
+        self.assertEqual(result["meta"]["answer_source"], "code")
+        self.assertIn("CHF 40,", result["answer"])
+        self.assertTrue(result["verification"]["passed"])
+
+
 class ThousandsAndQuotesTest(unittest.TestCase):
     def test_english_and_french_thousands_are_read_as_thousands(self):
         from core import dialog

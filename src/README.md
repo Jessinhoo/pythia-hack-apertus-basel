@@ -21,7 +21,7 @@ Setup phase. **The case will be announced on 04.12.** Ready as a case-independen
 ```bash
 git clone https://github.com/Jessinhoo/pythia-hack-apertus-basel.git && cd pythia-hack-apertus-basel
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r src/requirements.txt
 cp .env.example .env   # then fill in your values
 ./src/scripts/run_demo.sh
 ```
