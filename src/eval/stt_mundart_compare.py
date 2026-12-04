@@ -1,6 +1,7 @@
 """Compare what the app's audio upload heard with the scripted Swiss German text (J3 audio set 1).
 
     python -m eval.stt_mundart_compare eval/stt_mundart_upload_transcripts.jsonl
+    python -m eval.stt_mundart_compare eval/stt_mundart_upload_transcripts_flix.jsonl eval/stt_mundart_upload_flix.csv
 
 Input: one JSON line per file, {"file", "transcript", "seconds"}: the text the Streamlit app put
 into the field "Was möchten Sie wissen?" after uploading the MP3 (src/eval/audio_mundart/).
@@ -9,7 +10,7 @@ text_hochdeutsch = meaning in Standard German, amounts as digits).
 
 Whisper writes Swiss German as Standard German, so the word error rate against the dialect
 text is high by design. What matters for the bot: are the amounts and key words right?
-Writes eval/stt_mundart_upload.csv (one row per case: both texts, transcript, WER, amounts,
+Writes eval/stt_mundart_upload.csv or the path given second (one row per case: both texts, transcript, WER, amounts,
 word differences); the reading of the errors is in eval/stt_mundart_upload.md.
 """
 
@@ -83,11 +84,12 @@ def main(argv: list[str]) -> int:
             "unterschiede_mundart": differences(ref["text_mundart"], heard),
             "sekunden": run["seconds"],
         })
-    with OUT_CSV.open("w", encoding="utf-8", newline="") as handle:
+    out_csv = Path(argv[1]) if len(argv) > 1 else OUT_CSV
+    with out_csv.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
-    print(f"{OUT_CSV.name}: {len(rows)} rows, amounts right {sum(r['zahlen_ok'] == 'ja' for r in rows)}/{len(rows)}, "
+    print(f"{out_csv.name}: {len(rows)} rows, amounts right {sum(r['zahlen_ok'] == 'ja' for r in rows)}/{len(rows)}, "
           f"mean WER Mundart {sum(r['wer_mundart'] for r in rows) / len(rows):.2f}, "
           f"Hochdeutsch {sum(r['wer_hochdeutsch'] for r in rows) / len(rows):.2f}")
     return 0
