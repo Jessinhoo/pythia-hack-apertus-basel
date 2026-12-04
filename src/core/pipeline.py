@@ -406,10 +406,14 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
 
 def _fixed(question: str, intent: str, language: str, run_id: str, started: float, small: bool) -> dict[str, Any]:
     """Answer guarded intents in code, without a model call."""
-    status = "refused" if intent == "pii_refusal" else "handover"
-    grund = "personal_data" if intent == "pii_refusal" else (handover.reason(question) or "advisor")
-    case = handover.uebergabe(grund, question, language)
-    answer = Answer(status=status, answer=case.pop("reply"), language=language, intent=intent)
+    if intent == "off_topic":  # not a handover: nobody needs to take over the weather
+        status, case, reply = "abstained", None, intents.FIXED_REPLIES["off_topic"][language]
+    else:
+        status = "refused" if intent == "pii_refusal" else "handover"
+        grund = "personal_data" if intent == "pii_refusal" else (handover.reason(question) or "advisor")
+        case = handover.uebergabe(grund, question, language)
+        reply = case.pop("reply")
+    answer = Answer(status=status, answer=reply, language=language, intent=intent)
     output = {
         **answer.to_dict(),
         "handover": case,

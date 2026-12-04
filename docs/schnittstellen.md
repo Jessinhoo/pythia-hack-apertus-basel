@@ -39,7 +39,7 @@ What the pipeline returns for every request (core -> frontend / eval / audit log
 ```json
 {
   "status": "answered | abstained | clarify | needs_review | refused | handover | error",
-  "intent": "answer | calculate | no_recommendation | handover | pii_refusal",
+  "intent": "answer | calculate | no_recommendation | handover | pii_refusal | off_topic",
   "answer": "text in the user's language",
   "citations": [{"source": "sample_de.md#2", "quote": "verbatim text", "location": "Selbstbehalt"}],
   "language": "de",
@@ -54,6 +54,9 @@ What the pipeline returns for every request (core -> frontend / eval / audit log
 - **Status meaning:**
   - `answered`: model answered and the verifier confirmed every quote.
   - `abstained`: sources did not contain the answer; nothing is claimed.
+    With `intent: off_topic` (no topic word and no number, e.g. the weather) the bot answers with a fixed
+    reply that it only handles costs of the basic insurance, with an example; no model call. The frontend shows
+    that reply instead of "no source found".
   - `needs_review`: model answered, but at least one citation failed the verifier. Show it only flagged, for a human to check.
   - `clarify`: information is missing (e.g. the Franchise); `answer` holds ONE short question back. (CSS, 04.12.)
   - `refused`: personal data in the question; fixed reply, no model call; the question is never logged (section 5). (CSS, 04.12.)

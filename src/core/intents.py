@@ -12,6 +12,8 @@ Intents:
 - ``no_recommendation``asks what to choose ("welche Franchise soll ich ...") -> neutral
                        facts only, plus offer of personal advice.
 - ``calculate``        amounts plus Franchise/Selbstbehalt/bill -> calculator tool.
+- ``off_topic``        no word of the topic (insurance, costs, health) and no number, e.g. the
+                       weather -> friendly fixed reply with examples, no model call.
 - ``answer``           everything else -> RAG with citations (model may ask back).
 """
 
@@ -19,7 +21,7 @@ from __future__ import annotations
 
 import re
 
-INTENTS = ("pii_refusal", "handover", "no_recommendation", "calculate", "answer")
+INTENTS = ("pii_refusal", "handover", "no_recommendation", "calculate", "off_topic", "answer")
 
 # Language: count typical function words of each language (word boundaries, not substrings).
 # A single hint used to be too little for French ("Combien dois-je payer ?" counted 1 and became German).
@@ -86,6 +88,24 @@ _MY_COSTS = re.compile(
 )
 
 
+# Words that show a question is about the topic (KVG costs, insurance, health). Generous on purpose:
+# a false "off topic" hides a real answer, a missed one only costs a model call that abstains.
+_TOPIC = re.compile(
+    r"franchise|selbstbehalt|kostenbeteiligung|rechnung|kosten|versicher|kasse|pr[äa]e?mie|ärzt|arzt|spital|"
+    r"klinik|behandl|leistung|zahl|übernimm|uebernimm|\bcss\b|kvg|gesundheit|medizin|apothek|medikament|"
+    r"therapie|physio|notfall|operation|betrag|franken|\bchf\b|deckel|obergrenze|kind|erwachsen|police|"
+    r"quote-part|factur|frais|assur|prime|médecin|medecin|hôpital|hopital|pay|rembours|santé|sante|enfant|"
+    r"franchigia|aliquota|fattur|spes|assicura|premio|medic|ospedal|pag|rimbors|salute|bambin|"
+    r"myCSS|abrechnung|décompte|conteggio",
+    re.I,
+)
+
+
+def on_topic(text: str) -> bool:
+    """True if the text mentions the topic or contains a number (amounts, ages, years)."""
+    return bool(_TOPIC.search(text) or re.search(r"\d", text))
+
+
 def language(text: str) -> str:
     """'de' (default), 'fr' or 'it': whichever has most typical words; accents and elisions count too."""
     lowered = text.lower()
@@ -116,6 +136,8 @@ def classify(question: str) -> str:
         return "no_recommendation"
     if any(word in text for word in _CALC_WORDS) and (_AMOUNT.search(text) or _MY_COSTS.search(text)):
         return "calculate"
+    if not on_topic(question):
+        return "off_topic"
     return "answer"
 
 
@@ -130,6 +152,17 @@ FIXED_REPLIES = {
         "it": "Non ho accesso ai conteggi personali e non accetto numeri d'assicurato, numeri AVS né dati "
               "di fatture. Trova i suoi conteggi in modo sicuro in myCSS, oppure il servizio clienti la aiuta "
               "personalmente (lu–ve 8–18).",
+    },
+    "off_topic": {
+        "de": "Guter Versuch, aber da muss ich passen: Ich bin nur für die Kosten in der Grundversicherung da, "
+              "also Franchise, Selbstbehalt und was Sie von einer Rechnung selber bezahlen. Fragen Sie mich zum "
+              "Beispiel: «Was zahle ich bei einer Rechnung von 800 Franken und einer Franchise von 500?»",
+        "fr": "Bien essayé, mais là je dois passer : je ne réponds qu'aux questions sur les coûts de l'assurance "
+              "de base, donc la franchise, la quote-part et ce que vous payez vous-même sur une facture. Par "
+              "exemple : « Combien je paie pour une facture de 800 francs avec une franchise de 500 ? »",
+        "it": "Bel tentativo, ma qui devo passare: rispondo solo a domande sui costi dell'assicurazione di base, "
+              "cioè franchigia, aliquota percentuale e quanto paga lei di una fattura. Per esempio: «Quanto pago "
+              "per una fattura di 800 franchi con una franchigia di 500?»",
     },
     "handover": {
         "de": "Dafür verbinde ich Sie gerne mit einer Person aus dem Kundencenter (Mo–Fr 8–18 Uhr). "
