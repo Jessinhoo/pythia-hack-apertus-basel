@@ -20,6 +20,9 @@ HEARD = {"text": "Ich habe eine Rechnung über 1000 Franken und eine Franchise v
                      "Wie viel muss ich zahlen?",
          "language": "de", "latency_ms": 6200, "model": "/models/flix-swissgerman-full-ct2"}
 
+HEARD_FR = {"text": "J'ai une facture de 1000 francs et une franchise de 300. Combien dois-je payer ?",
+            "language": "fr", "latency_ms": 2100, "model": "deepdml/faster-whisper-large-v3-turbo-ct2"}
+
 
 @unittest.skipIf(AppTest is None, "streamlit testing not available")
 class StreamlitFlowTest(unittest.TestCase):
@@ -53,6 +56,27 @@ class StreamlitFlowTest(unittest.TestCase):
         at.button(key="ask").click().run()  # typed: no second read-back
         self.assertEqual(at.session_state["result"]["status"], "answered")
         self.assertNotIn("Korrigieren Sie den Betrag", self._html(at))
+
+    def test_french_question_gets_french_read_back_and_buttons(self):
+        at = self._app()
+        at.session_state["transcript"] = dict(HEARD_FR)
+        at.run()
+        self.assertFalse(at.exception)
+        self.assertIsNone(at.session_state["result"])
+        self.assertIn("compris 1000 francs et 300 francs, est-ce correct ?", self._html(at))  # ' is escaped
+        self.assertEqual(at.button(key="amount_yes").label, "Oui, calculer")
+        self.assertEqual(at.button(key="amount_no").label, "Non, corriger")
+        at.button(key="amount_no").click().run()
+        self.assertIn("Corrigez le montant", self._html(at))
+        self.assertNotIn("Korrigieren Sie den Betrag", self._html(at))
+
+    def test_french_yes_computes(self):
+        at = self._app()
+        at.session_state["transcript"] = dict(HEARD_FR)
+        at.run()
+        at.button(key="amount_yes").click().run()
+        self.assertEqual(at.session_state["result"]["status"], "answered")
+        self.assertIn("370", at.session_state["result"]["answer"])
 
     def test_typed_question_is_answered_without_read_back(self):
         at = self._app()
