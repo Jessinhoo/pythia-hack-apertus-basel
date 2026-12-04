@@ -27,6 +27,8 @@ PY="$ROOT/.venv/bin/python"
 
 echo "Installing requirements ..."
 "$PY" -m pip install --quiet --disable-pip-version-check -r requirements.txt
+# faster-whisper without deps: its onnxruntime (VAD only) has no wheel for every Python.
+"$PY" -m pip install --quiet --disable-pip-version-check --no-deps "faster-whisper==1.2.1"
 
 if [ ! -f "$ROOT/.env" ]; then
   echo "No .env found - copying .env.example to .env (fill in your values)."

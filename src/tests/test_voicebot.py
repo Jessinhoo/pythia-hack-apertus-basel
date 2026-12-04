@@ -98,5 +98,18 @@ class RoutingTest(unittest.TestCase):
         self.assertIn(result["status"], ("answered", "abstained"))
 
 
+class ReferenceCaseTest(unittest.TestCase):
+    """The 10 CSS reference questions (data/data_description.md) route to the expected intent."""
+
+    def test_reference_questions(self):
+        from eval.stt_testset import EXPECTED_INTENT, references
+
+        refs = references()
+        self.assertEqual(len(refs), 10)
+        for number, question in refs.items():
+            with self.subTest(case=number):
+                self.assertEqual(intents.classify(question), EXPECTED_INTENT[number], question)
+
+
 if __name__ == "__main__":
     unittest.main()

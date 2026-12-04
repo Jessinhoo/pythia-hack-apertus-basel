@@ -2,7 +2,7 @@
 
     python -m app.demo                      # default question
     python -m app.demo "Wie hoch ist der Selbstbehalt?"
-    python -m app.demo --chat               # multi-turn dialog (core.dialog), empty line ends
+
 
 Runs without any key: if no endpoint is configured, the mock backend answers.
 """
@@ -14,6 +14,7 @@ import sys
 
 from core import dialog, model, pipeline
 
+AUDIO_SUFFIXES = (".wav", ".mp3", ".m4a", ".ogg", ".flac")
 DEFAULT_QUESTION = "Wie hoch ist der Selbstbehalt bei Diebstahl ausserhalb der Wohnung?"
 
 
@@ -34,6 +35,12 @@ def main(argv: list[str]) -> int:
         return chat()
 
     question = " ".join(argv) or DEFAULT_QUESTION
+    if len(argv) == 1 and argv[0].lower().endswith(AUDIO_SUFFIXES):
+        from speech import stt
+
+        heard = stt.transcribe(argv[0])
+        print(f"Heard ({heard['language']}, {heard['latency_ms']} ms, {heard['model']}): {heard['text']}")
+        question = heard["text"]
     print(f"\nQuestion: {question}\n")
     result = pipeline.run(question)
     print(json.dumps(result, ensure_ascii=False, indent=2))
