@@ -30,7 +30,7 @@ from typing import Any
 from core import intents, model
 from core.jsonout import JSONExtractError, extract_json
 from core.schemas import Answer, SchemaError, answer_from_dict
-from core.verifier import verify
+from core.verifier import amounts, verify
 from tools import registry
 
 MAX_STEPS = 4
@@ -42,6 +42,7 @@ OUTPUT_RULES = """Final answer: reply with ONE JSON object and nothing else:
  "language": "<ISO code of the user's language>"}
 Rules:
 - Use only information from tool results. Every statement needs a citation.
+- "source" must be an "id" exactly as a tool returned it. Never invent ids.
 - "quote" must be copied character by character from the chunk "text".
 - Never calculate yourself: amounts come from calculate_cost_share; quote its "explanation".
 - If information is missing (e.g. the Franchise for a calculation), set "status": "clarify",
@@ -105,7 +106,8 @@ def audit_record(output: dict[str, Any], source_ids: Any = ()) -> dict[str, Any]
             "failures": len(verification.get("failures", [])),
         },
         "steps": [
-            {"tool": step["tool"], "ok": step.get("ok")} if "tool" in step else {"format_error": True}
+            {"tool": step["tool"], "ok": step.get("ok")} if "tool" in step
+            else {"calc_nudge": True} if step.get("calc_nudge") else {"format_error": True}
             for step in meta.get("steps", [])
         ],
         "backend": meta.get("backend"),
@@ -133,6 +135,44 @@ def _collect_sources(result: dict[str, Any], sources: dict[str, str]) -> None:
         sources[payload["id"]] = payload["explanation"]
 
 
+CALC_NUDGE = (
+    "Your answer contains amounts you computed yourself. Call calculate_cost_share with the amounts "
+    "from the question, then answer again and cite its result."
+)
+
+
+def _needs_calculator(intent: str, answer: Answer, sources: dict[str, str]) -> bool:
+    """A calculation answer with amounts but no calculator result in this run."""
+    calculated = any(source.startswith("calc#") for source in sources)
+    return intent == "calculate" and answer.status == "answered" and not calculated and bool(amounts(answer.answer))
+
+
+def _prefetch(question: str, sources: dict[str, str], trace: list[dict[str, Any]]) -> str:
+    """Search the knowledge base with the question before the first model call.
+
+    With the hosted Apertus endpoint the model often answered from memory
+    without calling search_knowledge and then cited invented ids, which the
+    verifier rejected. Retrieval in code makes sure every answer has real
+    chunks to cite; the model may still search again with a better query.
+    Returns the context block for the system prompt.
+    """
+    arguments = {"query": question, "k": 3}
+    result = registry.execute("search_knowledge", arguments)
+    _collect_sources(result, sources)
+    trace.append({"step": "prefetch", "tool": "search_knowledge", "arguments": arguments, "ok": result["ok"]})
+    hits = result.get("result", {}).get("hits", []) if result["ok"] else []
+    if not hits:
+        return ("KNOWLEDGE: a search with the user's question found no chunks. Search again with other "
+                "words, or abstain.")
+    ids = ", ".join(hit["id"] for hit in hits)
+    return (
+        "KNOWLEDGE: search_knowledge was already called with the user's question and returned:\n"
+        + json.dumps(hits, ensure_ascii=False)
+        + f"\nCite only these ids ({ids}) or ids from later tool results. If these chunks do not answer "
+        "the question, call search_knowledge with a better query or abstain."
+    )
+
+
 def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> dict[str, Any]:
     """Answer `question` and return the standard output (docs/schnittstellen.md, section 2)."""
     started = time.perf_counter()
@@ -155,12 +195,14 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
         messages[0]["content"] += "\n\nThe user asks about amounts: call calculate_cost_share."
     sources: dict[str, str] = {}
     trace: list[dict[str, Any]] = []
+    messages[0]["content"] += "\n\n" + _prefetch(question, sources, trace)
     format_retries = 0
+    calc_nudged = False
     answer: Answer | None = None
     error: str | None = None
 
     try:
-        for step in range(max_steps + MAX_FORMAT_RETRIES):
+        for step in range(max_steps + MAX_FORMAT_RETRIES + 1):
             reply = model.chat(messages, tools=registry.specs() if native else None, small=small, temperature=0)
             tool_calls = reply.get("tool_calls") or []
 
@@ -186,6 +228,13 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
                     messages.append({"role": "user", "content": "TOOL_RESULT " + json.dumps(result, ensure_ascii=False)})
                     continue
                 answer = answer_from_dict(data)
+                if _needs_calculator(intent, answer, sources) and not calc_nudged:
+                    # Seen with hosted Apertus 70B: correct amounts, but computed by the model itself.
+                    calc_nudged = True
+                    answer = None
+                    trace.append({"step": step, "calc_nudge": True})
+                    messages.append({"role": "user", "content": CALC_NUDGE})
+                    continue
                 break
             except (JSONExtractError, SchemaError) as exc:
                 trace.append({"step": step, "format_error": str(exc)})
@@ -206,7 +255,7 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
         answer = Answer(status="error", answer=error or "unknown error", citations=[], language=language)
         verification = {"passed": False, "checked": 0, "failures": [answer.answer]}
     else:
-        check = verify(answer, sources)
+        check = verify(answer, sources, question)
         verification = check.to_dict()
         if not check.passed and answer.status == "answered":
             answer.status = "needs_review"
