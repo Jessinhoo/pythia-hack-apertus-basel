@@ -33,3 +33,7 @@ logs/
 
 # Cloudflare wrangler cache (account id, login data)
 .wrangler/
+
+# Demo video recording (docs/pitch/record_demo.js)
+demo_recording/
+Pythia_Demo.mp4
