@@ -27,6 +27,10 @@ _PII_PATTERNS = (
     re.compile(r"\b(?:versicherten|kunden|police|polizzen)[- ]?(?:nummer|nr\.?)\s*:?\s*[\w.-]*\d{3,}", re.I),
     re.compile(r"\bnum[ée]ro d['’ ]?(?:assur[ée]|client|police)\s*:?\s*[\w.-]*\d{3,}", re.I),
     re.compile(r"\b(?:geboren am|geburtsdatum|n[ée]e? le|date de naissance)\b", re.I),
+    # Offers or asks to use personal records, even without a number (test case 10).
+    re.compile(r"(?:versicherten|ahv|kunden|police)[- ]?(?:nummer|nr\b)|num[ée]ro (?:d['’ ]?assur[ée]|avs|de client)", re.I),
+    re.compile(r"\b(?:nachschauen|nachsehen|abrufen)\b.*\b(?:meine|meiner|mein)\b|\bmeine (?:letzte )?(?:behandlung|abrechnung)\b.*\b(?:nachschauen|kostet|gekostet)", re.I),
+    re.compile(r"\b(?:v[ée]rifier|regarder|consulter) (?:mon|ma|mes) (?:dossier|d[ée]compte|facture|traitement)", re.I),
 )
 
 _HANDOVER = (
@@ -36,16 +40,24 @@ _HANDOVER = (
 )
 
 _RECOMMEND = (
-    "soll ich", "sollte ich", "empfehlen", "empfiehlst", "empfehlung", "lohnt sich", "besser für mich",
-    "was würden sie", "was würdest du", "welche franchise ist", "welches modell ist",
-    "dois-je", "devrais-je", "recommand", "conseillez", "vaut-il mieux", "mieux pour moi",
+    "empfehl", "empfiehl", "lohnt sich", "besser für mich", "würden sie mir", "würdet ihr mir", "würdest du mir",
+    "welche franchise soll", "welche franchise sollte", "welche franchise ist", "welches modell ist",
+    "recommand", "conseillez", "conseilleriez", "vaut-il mieux", "mieux pour moi", "quelle franchise dois",
+    "quelle franchise devrais",
 )
 
 _CALC_WORDS = (
     "franchise", "selbstbehalt", "rechnung", "zahlen", "bezahlen", "kosten", "übernimmt",
     "quote-part", "facture", "payer", "coûte", "rembourse",
 )
-_AMOUNT = re.compile(r"\d[\d'’]*(?:[.,]\d+)?")
+_AMOUNT = re.compile(
+    r"\d[\d'’]*(?:[.,]\d+)?\s*(?:franken|fr\.|chf|francs)|chf\s*\d", re.I
+)
+_MY_COSTS = re.compile(
+    r"wie ?viel (?:ich|muss ich|müsste ich)|was (?:ich|muss ich) (?:davon )?(?:selber |selbst )?(?:be)?zahlen"
+    r"|combien (?:je dois|dois-je|je vais) payer",
+    re.I,
+)
 
 
 def language(text: str) -> str:
@@ -65,17 +77,19 @@ def classify(question: str) -> str:
         return "handover"
     if any(word in text for word in _RECOMMEND):
         return "no_recommendation"
-    if any(word in text for word in _CALC_WORDS) and _AMOUNT.search(text):
+    if any(word in text for word in _CALC_WORDS) and (_AMOUNT.search(text) or _MY_COSTS.search(text)):
         return "calculate"
     return "answer"
 
 
 FIXED_REPLIES = {
     "pii_refusal": {
-        "de": "Bitte nennen Sie mir keine persönlichen Daten wie AHV-, Versicherten- oder Kontonummern. "
-              "Für Fragen zu Ihrem Vertrag hilft Ihnen das Kundencenter (Mo–Fr 8–18 Uhr) oder myCSS.",
-        "fr": "Merci de ne pas me communiquer de données personnelles comme un numéro AVS, d'assuré ou de compte. "
-              "Pour votre contrat, le service clientèle (lu–ve 8–18 h) ou myCSS vous aide.",
+        "de": "Ich habe keinen Zugriff auf persönliche Abrechnungen und nehme keine Versichertennummer, AHV-Nummer "
+              "oder Rechnungsdaten entgegen. Ihre Abrechnungen sehen Sie sicher in myCSS, oder das Kundencenter "
+              "hilft Ihnen persönlich (Mo–Fr 8–18 Uhr).",
+        "fr": "Je n'ai pas accès aux décomptes personnels et je ne prends pas de numéro d'assuré, de numéro AVS "
+              "ni de données de facture. Vous trouvez vos décomptes en toute sécurité dans myCSS, ou le service "
+              "clientèle vous aide personnellement (lu–ve 8–18 h).",
     },
     "handover": {
         "de": "Dafür verbinde ich Sie gerne mit einer Person aus dem Kundencenter (Mo–Fr 8–18 Uhr). "

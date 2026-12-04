@@ -99,6 +99,11 @@ def chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = No
             return _tool_call("calculate_cost_share", arguments, tools)
         return _tool_call("search_knowledge", {"query": question, "k": 3}, tools)
 
+    if wants_calc and not result:  # calculator refused the inputs (e.g. invalid Franchise)
+        ask = ("Ich habe die Franchise nicht sicher verstanden. Welche Franchise haben Sie?" if language == "de"
+               else "Je n'ai pas bien compris la franchise. Quelle franchise avez-vous ?")
+        return _final("clarify", ask, [], language)
+
     if "explanation" in result:
         quote = result["explanation"]
         return _final("answered", quote, [{"source": result["id"], "quote": quote, "location": "Rechner"}], language)
