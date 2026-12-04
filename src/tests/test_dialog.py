@@ -268,6 +268,20 @@ class SpokenAmountTest(unittest.TestCase):
         self.assertEqual(dialog._swiss(12000), "12'000")
         self.assertEqual(dialog._swiss(1234.5), "1'234.50")
 
+    def test_franchise_already_spent_without_own_amount(self):
+        h18 = ("Meine Franchise von 2000 Franken ist dieses Jahr schon aufgebraucht. Jetzt kommt noch eine "
+               "Rechnung über 400 Franken. Wie viel zahle ich davon?")  # holdout H18, jury case 05
+        self.assertEqual(dialog.calculator_arguments(h18)["franchise_used"], 2000)
+        for text in ("Ma franchise de 300 francs est déjà atteinte. J'ai une facture de 500 francs.",
+                     "Mini Franchise vo 300 Franke isch scho ufbrucht, jetz han ich e Rächnig vo 1000 Franke.",
+                     "La mia franchigia di 500 franchi è già raggiunta. Ho una fattura di 1000 franchi."):
+            args = dialog.calculator_arguments(text)
+            self.assertEqual(args["franchise_used"], args["franchise"], text)
+        self.assertEqual(dialog.calculator_arguments("Franchise 300, Rechnung 1000, was zahle ich?")["franchise_used"], 0)
+        dialog.turn("h18", h18)
+        done = dialog.turn("h18", "Ja")
+        self.assertIn("CHF 40,", done["answer"])
+
     def test_new_question_drops_the_pending_check(self):
         dialog.turn("sp-new", "Rechnung 1000 Franken, Franchise 500, wie viel zahle ich?", spoken=True)
         side = dialog.turn("sp-new", "Was ist ein Selbstbehalt?")

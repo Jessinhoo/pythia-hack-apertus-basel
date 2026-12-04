@@ -371,7 +371,8 @@ def _prefetch(question: str, sources: dict[str, str], trace: list[dict[str, Any]
 
 
 def _calc_done(intent: str, name: str, result: dict[str, Any], question: str, language: str,
-               calc_calls: list[dict[str, Any]], trace: list[dict[str, Any]]) -> Answer | None:
+               calc_calls: list[dict[str, Any]], sources: dict[str, str],
+               trace: list[dict[str, Any]]) -> Answer | None:
     """Answer right after Apertus's calculator call, without a second model call.
 
     Apertus read the amounts from the question and called the calculator (tool call); when its
@@ -381,8 +382,13 @@ def _calc_done(intent: str, name: str, result: dict[str, Any], question: str, la
     """
     if os.getenv("CALC_WORDING", "code") == "model" or intent != "calculate" or name != "calculate_cost_share":
         return None
-    if not result.get("ok") or not _model_calc_matches(question, calc_calls):
+    if not result.get("ok"):
         return None
+    if not _model_calc_matches(question, calc_calls):
+        # Apertus left out an input the question states (e.g. "Franchise schon aufgebraucht",
+        # hospital days): the code computes with the stated numbers, no second model call.
+        trace.append({"step": "code", "calc_mismatch": True})
+        return _calculate_in_code(question, language, sources, trace)
     from core import dialog  # local import: dialog imports pipeline
 
     calc = result["result"]
@@ -400,6 +406,8 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
     language = intents.language(question)
     if intent in intents.FIXED_REPLIES:
         return _fixed(question, intent, language, run_id, started, small)
+    if intent == "no_recommendation" and not _is_cost_question(question):
+        return _advice(question, language, run_id, started, small)
 
     mode = tool_mode()
     native = mode == "native"
@@ -465,9 +473,9 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
                     _collect_sources(result, sources)
                     trace.append({"step": step, "tool": name, "arguments": call["function"].get("arguments"), "ok": result["ok"]})
                     messages.append({"role": "tool", "tool_call_id": call.get("id", ""), "content": json.dumps(result, ensure_ascii=False)})
-                    done = _calc_done(intent, name, result, question, language, calc_calls, trace)
+                    done = _calc_done(intent, name, result, question, language, calc_calls, sources, trace)
                     if done is not None:
-                        answer, answer_source = done, "apertus_tool"
+                        answer, answer_source = done, ("code" if any(t.get("calc_mismatch") for t in trace) else "apertus_tool")
                         break
                 if answer is not None:
                     break
@@ -490,9 +498,9 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
                     _collect_sources(result, sources)
                     trace.append({"step": step, "tool": name, "arguments": data.get("arguments"), "ok": result["ok"]})
                     messages.append({"role": "user", "content": "TOOL_RESULT " + json.dumps(result, ensure_ascii=False)})
-                    done = _calc_done(intent, name, result, question, language, calc_calls, trace)
+                    done = _calc_done(intent, name, result, question, language, calc_calls, sources, trace)
                     if done is not None:
-                        answer, answer_source = done, "apertus_tool"
+                        answer, answer_source = done, ("code" if any(t.get("calc_mismatch") for t in trace) else "apertus_tool")
                         break
                     continue
                 answer = answer_from_dict(data)
@@ -601,6 +609,39 @@ def _fixed(question: str, intent: str, language: str, run_id: str, started: floa
         },
     }
     _audit(audit_record(output))
+    return output
+
+
+def _is_cost_question(question: str) -> bool:
+    from core import dialog  # local import: dialog imports pipeline
+
+    return dialog.is_cost_question(question)
+
+
+def _advice(question: str, language: str, run_id: str, started: float, small: bool) -> dict[str, Any]:
+    """"Which Franchise should I take?": fixed facts, priminfo.admin.ch and CSS advice, no model (core/advice.py)."""
+    from core import advice
+
+    answer, sources = advice.answer(language)
+    check = verify(answer, sources, question)
+    if not check.passed:
+        answer.status = "needs_review"
+    answer.intent, answer.language = "no_recommendation", language
+    output = {
+        **answer.to_dict(),
+        "verification": check.to_dict(),
+        "handover": None,
+        "meta": {
+            "run_id": run_id,
+            "backend": model.mode(),
+            "model": "none (rule)",
+            "answer_source": "code",
+            "tool_mode": tool_mode(),
+            "steps": [{"step": "code", "tool": "advice_template", "ok": True}],
+            "latency_ms": round((time.perf_counter() - started) * 1000),
+        },
+    }
+    _audit(audit_record(output, sources))
     return output
 
 

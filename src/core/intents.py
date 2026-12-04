@@ -80,6 +80,19 @@ _RECOMMEND = (
     "recommend", "which deductible should", "which franchise should", "is it worth", "better for me",
 )
 
+# Swiss German and indirect asks for a choice (Jack's live test 04.12.: "Weli Franchise sött ich näh,
+# ich bi 22 und fasch nie chrank?" got "eine höhere Franchise kann sinnvoll sein").
+_RECOMMEND_RE = re.compile(
+    r"(?:weli|wele|welli|welchi|welche|welcher|weles)\s+franch\w*\b.{0,40}?\b(?:sött|söll|soll|sollte|sötti|sölli|"
+    r"nimm|nime|näh|neh|nehme|nehmen|wähle|wähl)"
+    r"|(?:höcheri|höhere|höheri|tüüferi|tiefere|tiefer|tüfferi|niedrigere|grösseri|chlineri)\s+(?:oder\s+\w+\s+)?franch\w*"
+    r".{0,40}?\b(?:sött|söll|soll|sollte|näh|neh|nehme|nehmen|wähle|lohnt)"
+    r"|\b(?:sött|söll|soll|sollte|sötti|sölli)\s+(?:ich|i|y)\b.{0,60}?(?:höcheri|höhere|höheri|tüüferi|tiefere|andere|anderi)\s+franch"
+    r"|\b(?:was|wa)\s+(?:würdet|würdsch|würded|rätet|rätsch|rotet)\b"
+    r"|\blohnt\s+(?:sich|sichs|es sich)\b.{0,40}?franch",
+    re.I,
+)
+
 _CALC_WORDS = (
     "franchise", "selbstbehalt", "rechnung", "zahlen", "bezahlen", "kosten", "übernimmt",
     "rächnig", "rechnig", "zahle", "choschte",  # Swiss German
@@ -162,7 +175,7 @@ def classify(question: str) -> str:
 
     if handover.reason(question) or any(word in text for word in _HANDOVER):
         return "handover"
-    if any(word in text for word in _RECOMMEND):
+    if any(word in text for word in _RECOMMEND) or _RECOMMEND_RE.search(text):
         return "no_recommendation"
     if any(word in text for word in _CALC_WORDS) and (_AMOUNT.search(text) or _MY_COSTS.search(text)):
         return "calculate"

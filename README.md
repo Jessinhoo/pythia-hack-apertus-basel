@@ -2,7 +2,7 @@
 
 **Team Pythia** (Tim, Jack, Jessey)
 
-How to run our voicebot core, architecture and tests: [src/README.md](src/README.md). Quick start: `./src/scripts/run_demo.sh`
+How to run our voicebot core, architecture and tests: [src/README.md](src/README.md). Quick start: `./src/scripts/run_demo.sh` – it creates `.venv`, installs `src/requirements.txt`, copies `.env.example` to `.env` and serves the app at http://127.0.0.1:8501. Manual install: `pip install -r src/requirements.txt`.
 
 Template repository for [Hack Apertus](https://hackapertus.ch/) submissions.
 Every project keeps the same layout, so organizers and judges find the same

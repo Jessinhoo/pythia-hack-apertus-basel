@@ -89,6 +89,24 @@ def _quoted(quote: str, chunk: str) -> bool:
     return True
 
 
+# Statements that an exception applies ("die Franchise gilt nicht für Notfälle", Jack's live test
+# 04.12.). Such a sentence changes what the caller pays; it must stand in a cited source, else the
+# answer is not shown as checked. The keyword itself has to appear in the cited text.
+_EXCEPTION = re.compile(
+    r"gilt nicht|gelten nicht|entfällt|entfallen|keine franchise|ohne franchise|kein selbstbehalt|ohne selbstbehalt|"
+    r"kostenlos|gratis|vollständig übernommen|übernimmt (?:die )?(?:gesamten|ganzen|vollen|alle) kosten|ausgenommen|"
+    r"ne s'applique pas|sans franchise|sans quote-part|gratuit|entièrement pris en charge|"
+    r"non si applica|senza franchigia|gratuit[oa]|interamente coperto|"
+    r"does not apply|no deductible|free of charge|fully covered",
+    re.I,
+)
+
+
+def _unsupported_exceptions(answer_text: str, cited: str) -> list[str]:
+    cited_low = cited.lower()
+    return sorted({m.group(0).lower() for m in _EXCEPTION.finditer(answer_text) if m.group(0).lower() not in cited_low})
+
+
 def verify(answer: Answer, sources: dict[str, str], question: str = "") -> Verification:
     """Check citations of `answer` against the chunks retrieved in this run.
 
@@ -115,5 +133,7 @@ def verify(answer: Answer, sources: dict[str, str], question: str = "") -> Verif
         cited = " ".join(sources.get(c.source, "") for c in answer.citations)
         for amount in sorted(amounts(answer.answer) - numbers(cited) - numbers(question)):
             failures.append(f"amount CHF {amount:g} not found in cited sources")
+        for claim in _unsupported_exceptions(answer.answer, cited):
+            failures.append(f"exception '{claim}' not found in cited sources")
 
     return Verification(passed=not failures, checked=len(answer.citations), failures=failures)
