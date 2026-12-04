@@ -304,26 +304,67 @@ cd src && ../.venv/bin/python -m eval.dialect_translate             # 100 x 4
 
 `eval.behaviour --set synthetic --runs 1`: 100 questions, Pythia (pipeline with tools) against plain
 Apertus 70B (baseline). Rule-based checks, details in `src/eval/behaviour_runs_synthetic.jsonl`.
-The run started on commit a469593 (before PR #57 was merged into this branch); `results.csv` names the
-commit at the time of writing (20bfec0).
+Run on commit 22a722a, the same code as the dialect run below. A first run on a469593 (before PRs
+#55 to #57 were merged into this branch) gave Pythia 0.85 / baseline 0.59; it is replaced because it
+did not use the code the dialect run used (its rows stay in `results.csv`, dated 18:29).
 
 | System | Score | Behaviour | Amount right | No invented amount | Source | Mean s |
 |---|---|---|---|---|---|---|
-| Pythia | **0.85** | 0.83 | 0.79 | 0.87 | 0.90 | 6.8 |
-| Baseline (plain Apertus) | 0.59 | 0.66 | 0.11 | 0.98 | 0.00 | 6.1 |
+| Pythia | **0.82** | 0.81 | 0.79 | 0.88 | 0.75 | 7.8 |
+| Baseline (plain Apertus) | 0.60 | 0.68 | 0.11 | 0.97 | 0.00 | 5.0 |
 
-Behaviour per type (Pythia / baseline): explain 0.92 / 1.00, compute 0.96 / 1.00, clarify 0.73 / 0.27,
-no advice 1.00 / 0.30, calendar year 0.80 / 0.90, personal data and handover 0.47 / 0.00.
+Behaviour per type (Pythia / baseline): explain 0.92 / 1.00, compute 0.96 / 1.00, clarify 0.60 / 0.33,
+no advice 1.00 / 0.40, calendar year 0.80 / 0.90, personal data and handover 0.47 / 0.00.
 
-Weak spots found (product, not fixed here):
+Weak spots found (product, not fixed here; seen in both text runs):
 
-- **Wrong calculator inputs** in 9 of 35 compute and calendar-year cases: "Franchise ausgeschöpft" or
+- **Wrong calculator inputs** in compute and calendar-year cases: "Franchise ausgeschöpft" or
   "erreicht" without an amount is not taken as `franchise_used`; "davon sind 1900 schon bezahlt" is
   missed; two bills ("600 und 900 Franken") are not added (S029, S038, S046, S048, S082–S084).
 - **Explain questions with an amount start the calculation dialog** (S015, S016: "Verstanden: Rechnung
   CHF 700. Welche Franchise …?") instead of explaining.
-- **Personal data and handover** (15 cases): 8 answered with `clarify` or `abstained` instead of the
-  expected handover, e.g. a complaint (S090) or a medical question (S094).
+- **Personal data and handover** (15 cases): about half answered with `clarify` or `abstained` instead
+  of the expected handover, e.g. a complaint (S090) or a medical question (S094).
+
+### Result set C, four dialects (04.12.2026, one run)
+
+`eval.behaviour --set synthetic_ch --runs 1`: the same 100 questions in Basel (bs), Bern (be),
+Wallis (vs) and Lucerne (lu) German, 400 cases, as **text** (the machine translation from step 5, not
+yet checked by speakers, issue #59). Expected behaviour and amounts are those of the Standard German
+case. Details in `src/eval/behaviour_runs_synthetic_ch.jsonl`.
+
+| System | Score | Behaviour | Amount right | No invented amount | Source | Mean s |
+|---|---|---|---|---|---|---|
+| Pythia | **0.70** | 0.69 | 0.30 | 0.80 | 0.73 | 5.9 |
+| Baseline (plain Apertus) | 0.60 | 0.69 | 0.12 | 0.96 | 0.00 | 3.4 |
+
+| Score per dialect | Basel | Bern | Wallis | Lucerne | Text (same cases) |
+|---|---|---|---|---|---|
+| Pythia | 0.74 | 0.68 | 0.68 | 0.70 | 0.82 |
+| Baseline | 0.59 | 0.60 | 0.60 | 0.61 | 0.60 |
+
+Pythia score per type, text / dialect: explain 0.84 / 0.88, compute 0.87 / 0.61, clarify 0.80 / 0.62,
+no advice 1.00 / 0.86, calendar year 0.63 / 0.71, personal data and handover 0.70 / 0.51.
+
+What this means:
+
+- Dialect costs Pythia 0.12 and the baseline nothing. Pythia stays ahead (+0.10 instead of +0.22),
+  mainly through amounts (0.30 vs. 0.12) and sources (0.73 vs. 0.00).
+- **The topic gate does not know dialect:** 33 of 400 dialect answers are the off-topic reply
+  ("Guter Versuch, aber da muss ich passen") against 2 of 100 in Standard German, mostly in handover
+  and clarify cases (16 and 8), most often in Bern (12). The keyword rules in `core.intents` need
+  dialect forms ("zäle", "Rächnig", "Chind", "wahre Person").
+- **Compute cases lose the bill:** 15 of 100 dialect compute answers ask "Wie hoch ist der
+  Rechnungsbetrag?" although the question has one, e.g. "1200 Frankä", "vierhundert Franke".
+  "Chind" is not read as a child (S041: "Franchise 0 gibt es für Erwachsene nicht").
+- **Number words:** the dialect texts spell out numbers in 70 of 400 cases. In the product
+  `speech.stt` turns them into digits; typed text does not get that step. Run again with the same step
+  (`--asr-digits`, `behaviour_runs_synthetic_ch_digits.jsonl`): Pythia 0.63 -> 0.66, baseline
+  0.51 -> 0.54 on those 70 cases. Number words explain little of the gap; the keyword rules explain more.
+- One Bernese question ("I will mitere wahre Person rede", S096-be) was answered in English:
+  language detection took it for English.
+- The texts were translated by Apertus and are only partly dialect-like (see Provenance), so real
+  callers may do worse. Check by speakers: issue #59.
 
 ## Checklist
 
@@ -331,7 +372,7 @@ Weak spots found (product, not fixed here):
 - [x] Step 2: manifest with 4 × 50 sentences
 - [x] Step 3: WER per dialect for baseline, gcoli and Flix in `swissdial_results.csv`; winner Flix (decision Tim, rule gave gcoli at 1.48 points)
 - [x] Step 4: `synthetic.jsonl` with 100 questions, amounts from the calculator
-- [ ] Step 5: dialect versions, sample checked
+- [ ] Step 5: dialect versions, sample checked (versions done, check by speakers open: issue #59)
 - [x] ~~Step 6: audio generated~~ dropped on 04.12.2026: set C is text only
-- [ ] Step 7: three sets evaluated separately (B done; C as text done, C in dialect running; A needs checked transcripts)
-- [ ] Report: SwissDial cited, licence and synthetic data disclosed
+- [ ] Step 7: three sets evaluated separately (B done; C as text and in four dialects done; A needs checked transcripts, issue #58)
+- [ ] Report: SwissDial cited, licence and synthetic data disclosed (issue #60)

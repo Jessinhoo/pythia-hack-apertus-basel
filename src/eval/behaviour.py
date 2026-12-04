@@ -58,6 +58,7 @@ from typing import Any
 from core import dialog, intents, model
 from core.verifier import amounts, numbers
 from eval.stt_testset import references
+from speech.numbers import words_to_digits
 
 EVAL_DIR = Path(__file__).resolve().parent
 RUNS_OUT = EVAL_DIR / "behaviour_runs.jsonl"
@@ -248,6 +249,10 @@ def main() -> int:
     parser.add_argument("--rescore", action="store_true",
                         help="re-apply the checks to eval/behaviour_runs.jsonl without calling the model "
                              "(appends rows marked 'rescored'; delete the run's old rows by hand)")
+    parser.add_argument("--asr-digits", action="store_true",
+                        help="synthetic_ch: turn number words into digits first, as speech.stt does after "
+                             "transcription; without --cases only the cases this changes are run "
+                             "(own file behaviour_runs_synthetic_ch_digits.jsonl)")
     args = parser.parse_args()
 
     runs_out = RUNS_OUT
@@ -255,6 +260,12 @@ def main() -> int:
         questions, specs = (synthetic_ch() if args.set == "synthetic_ch" else
                             holdout(HOLDOUT_FILE if args.set == "holdout" else SYNTHETIC_FILE))
         args.input, runs_out = "text", EVAL_DIR / f"behaviour_runs_{args.set}.jsonl"
+        if args.asr_digits:  # the product path: the dialect question as speech.stt would hand it on
+            converted = {c: words_to_digits(q) for c, q in questions.items()}
+            if not args.cases:
+                args.cases = ",".join(c for c in questions if converted[c] != questions[c])
+            questions, args.input = converted, "text+digits"
+            runs_out = runs_out.with_name(runs_out.stem + "_digits.jsonl")
     else:
         questions, specs = _questions(args.input), CASES
     cases = ([(c.strip() if args.set == "synthetic_ch" else c.strip().upper()) if args.set != "css10" else c.strip().zfill(2) for c in args.cases.split(",")]

@@ -51,6 +51,35 @@ class SyntheticSetTest(unittest.TestCase):
         self.assertEqual(specs["S026-vs"]["amount"], 1200)
         self.assertTrue({1200.0, 2500.0} <= specs["S026-vs"]["result"])  # bill and Franchise allowed
 
+    def test_asr_digits_runs_only_converted_cases_with_digits(self):
+        import tempfile
+        from unittest import mock
+
+        from eval import behaviour
+
+        asked = []
+
+        def fake(question, *_):
+            asked.append(question)
+            return {"answer": "-", "status": None, "verified": False, "turns": 1, "seconds": 0.1}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ch.jsonl"
+            path.write_text(
+                json.dumps({"case": "S026", "dialect": "vs", "question_ch": "Rächnig vo zwölfhundert Franke"}) + "\n"
+                + json.dumps({"case": "S027", "dialect": "vs", "question_ch": "Warum zalu i alls?"}) + "\n",
+                encoding="utf-8")
+            with mock.patch.object(behaviour, "SYNTHETIC_CH_FILE", path), \
+                    mock.patch.object(behaviour, "EVAL_DIR", Path(tmp)), \
+                    mock.patch.object(behaviour, "RESULTS", Path(tmp) / "results.csv"), \
+                    mock.patch.object(behaviour, "run_pythia", fake), \
+                    mock.patch.dict(behaviour.RUNNERS, {"baseline": fake}), \
+                    mock.patch.object(sys, "argv", ["x", "--set", "synthetic_ch", "--asr-digits", "--runs", "1"]):
+                behaviour.main()
+            out = [json.loads(line) for line in (Path(tmp) / "behaviour_runs_synthetic_ch_digits.jsonl").open()]
+        self.assertEqual(asked, ["Rächnig vo 1200 Franke"] * 2)  # pythia and baseline, S027 unchanged
+        self.assertEqual({r["input"] for r in out}, {"text+digits"})
+
 
 if __name__ == "__main__":
     unittest.main()
