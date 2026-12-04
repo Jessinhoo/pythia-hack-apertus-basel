@@ -64,7 +64,7 @@ Pythia is built for **c) sovereign Swiss cloud** and can be deployed **a) on-pre
 - **a) On-premise:** every component uses open weights (Apertus, Flix/Whisper, bge-m3) and an OpenAI-compatible interface. Switching to an on-premise vLLM server means changing `LLM_BASE_URL` in `.env`.
 - **b) Air-gapped:** `LLM_MODE=local` runs Apertus v1.5 8B locally (tested with `mlx_lm.server` on a MacBook, HA16). Answer quality with 8B was not measured in the eval.
 
-**Hackathon deviation.** For the jury, the app is reached through a Cloudflare quick tunnel and a `workers.dev` redirect (ADR 0009). TLS ends at Cloudflare, a US company, so questions and answers pass its network on the way to the browser. Models, keys and the index stay on our machine. In production the tunnel is replaced by a host in Switzerland or at CSS. No code changes are needed for that.
+**Hackathon deviation.** For the jury, the app is reached through a Cloudflare quick tunnel and a `workers.dev` redirect (ADR 0009). TLS ends at Cloudflare, a US company, so questions and answers pass its network on the way to the browser. If that link fails, the backup is a Tailscale Funnel address on the same Mac; its traffic passes Tailscale's relays, also a US company. Models, keys and the index stay on our machine. In production the tunnel is replaced by a host in Switzerland or at CSS. No code changes are needed for that.
 
 **External dependencies.**
 
@@ -162,7 +162,7 @@ On the CSS cases, case 02 fails in all 3 runs, because the stored input is the o
 - **Knowledge base.** The repo holds short paraphrased texts on cost sharing. Answers outside Franchise and Selbstbehalt are handed over, not explained.
 - **Concurrency.** Speech recognition runs on CPU. With four parallel users the wait reaches 44 s. A GPU or a second STT worker would fix this.
 - **Scope.** The calculator covers adult and child Franchise, 10 % Selbstbehalt with caps and the hospital contribution. Maternity, premium reductions and supplementary insurance are explained, not computed. Pythia is not logged in: it knows no contract data and asks the caller for the values.
-- **Hosting.** The jury link runs through a Cloudflare quick tunnel to a team laptop. The app is only reachable while that machine runs, and TLS ends at a US provider.
+- **Hosting.** The jury link runs through a Cloudflare quick tunnel to a team laptop, with a Tailscale Funnel address on the same laptop as backup. The app is only reachable while that machine runs, and both paths go through a US provider.
 - **Licences.** Flix was trained partly under the Swiss research exception (Art. 24d URG). Its use in a CSS product is legally unclear. A drop-in MIT model is one line in `.env` (see the licence table).
 - **Not tested:** real telephony, load above four users, the 8B model in the eval, and accessibility of the frontend.
 
