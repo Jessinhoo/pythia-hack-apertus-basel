@@ -42,6 +42,11 @@ EXAMPLES = {
         "Qual è la differenza tra franchigia e aliquota percentuale?",
         "Quanto costa il contributo ai costi ospedalieri al giorno?",
     ),
+    "en": (
+        "I have a bill of 1000 francs and a deductible of 300. How much do I pay?",
+        "What is the difference between the deductible and the 10 % share?",
+        "How much is the hospital contribution per day?",
+    ),
 }
 
 
@@ -68,6 +73,12 @@ OFF_TOPIC = {
         "title": "Haha, bel tentativo!",
         "hint": "Qui devo passare. Pythia risponde solo a domande sui costi dell'assicurazione di base: "
                 "franchigia, aliquota percentuale e contributo ospedaliero, e quanto paga lei di una fattura.",
+    },
+    "en": {
+        "tag": "Off topic",
+        "title": "Haha, nice try!",
+        "hint": "I have to pass on that. Pythia only answers questions about costs in basic health insurance: "
+                "the deductible, the 10 % share and the hospital contribution, and what you pay yourself on a bill.",
     },
 }
 
