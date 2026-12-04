@@ -487,7 +487,7 @@
 
 /* --- JE2: view switch, heard note, amount read-back, evaluation view ------------ */
 /* View switch "Fragen | Evaluation": same pills as the translation row, centred above the card. */
-.stApp .st-key-view { align-self: center; position: relative; z-index: 1; margin: var(--py-space-2) 0 var(--py-space-1); }
+.stApp .st-key-view { align-self: center; position: relative; z-index: 1; margin: var(--py-space-2) 0 var(--py-space-4); }
 .stApp .st-key-view [role="radiogroup"] { gap: var(--py-space-1); }
 .stApp .st-key-view button[role="radio"] {
   min-height: 2.25rem;
@@ -498,6 +498,8 @@
   color: var(--py-blue-900);
   font-size: var(--py-text-sm);
 }
+/* Streamlit makes the left border of later segments transparent (joined look); our pills stand apart. */
+.stApp .st-key-view button[role="radio"] { border-left-color: var(--py-blue-900) !important; }
 .stApp .st-key-view button[role="radio"]:hover { background: var(--py-sand-200); }
 .stApp .st-key-view button[role="radio"][aria-checked="true"] {
   background: var(--py-blue-900);
