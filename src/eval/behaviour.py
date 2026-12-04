@@ -128,9 +128,17 @@ SYNTHETIC_FILE = EVAL_DIR / "synthetic.jsonl"
 SYNTHETIC_CH_FILE = EVAL_DIR / "synthetic_ch.jsonl"
 
 
+EXTENDED_FILE = EVAL_DIR / "extended.jsonl"
+
+
 def holdout(path: Path = HOLDOUT_FILE) -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
-    """Questions and specs of a jsonl set (default eval/holdout.jsonl; also eval/synthetic.jsonl)."""
+    """Questions and specs of a text set (eval/holdout.jsonl, eval/extended.jsonl or eval/synthetic.jsonl).
+
+    Multi-turn cases (kind "dialog", E26-E30) are skipped here: they need a runner that
+    sends every turn in ``turns`` to the same session (todo).
+    """
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    rows = [r for r in rows if r.get("kind") != "dialog"]
     questions = {r["case"]: r["question"] for r in rows}
     specs = {r["case"]: {k: (set(v) if k == "result" else v) for k, v in r.items()
                          if k in ("kind", "lang", "amount", "result", "explain_ok")} for r in rows}
@@ -238,8 +246,9 @@ def _commit() -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--set", choices=("css10", "holdout", "synthetic", "synthetic_ch"), default="css10",
+    parser.add_argument("--set", choices=("css10", "holdout", "extended", "synthetic", "synthetic_ch"), default="css10",
                         help="css10: the 10 CSS cases (asr or gold input); holdout: eval/holdout.jsonl (text); "
+                             "extended: eval/extended.jsonl E01-E25 (text, dialogs E26-E30 skipped); "
                              "synthetic: eval/synthetic.jsonl (set C, 100 synthetic text questions); "
                              "synthetic_ch: set C in bs/be/vs/lu (eval/synthetic_ch.jsonl)")
     parser.add_argument("--input", choices=("asr", "gold"), default="asr")
@@ -256,9 +265,9 @@ def main() -> int:
     args = parser.parse_args()
 
     runs_out = RUNS_OUT
-    if args.set in ("holdout", "synthetic", "synthetic_ch"):
-        questions, specs = (synthetic_ch() if args.set == "synthetic_ch" else
-                            holdout(HOLDOUT_FILE if args.set == "holdout" else SYNTHETIC_FILE))
+    if args.set in ("holdout", "extended", "synthetic", "synthetic_ch"):
+        text_sets = {"holdout": HOLDOUT_FILE, "extended": EXTENDED_FILE, "synthetic": SYNTHETIC_FILE}
+        questions, specs = synthetic_ch() if args.set == "synthetic_ch" else holdout(text_sets[args.set])
         args.input, runs_out = "text", EVAL_DIR / f"behaviour_runs_{args.set}.jsonl"
         if args.asr_digits:  # the product path: the dialect question as speech.stt would hand it on
             converted = {c: words_to_digits(q) for c, q in questions.items()}
