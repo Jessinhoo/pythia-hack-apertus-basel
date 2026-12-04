@@ -19,6 +19,12 @@ Rules (deterministic, testable offline):
   ("Ich habe verstanden: ... – stimmt das?"). "Ja" computes; a new number
   ("nein, 300") overwrites the slot and computes directly, because the caller
   just said the value explicitly.
+- Spoken input (`turn(..., spoken=True)`): speech recognition can mishear a
+  number, so every franc amount heard is read back once before anything is
+  computed ("Ich habe 300 Franken verstanden, stimmt das?"). "Ja" goes on with
+  the heard text and computes without a second read-back; "nein, 400" replaces
+  a single heard amount; "nein" alone asks to repeat the question. Typed input
+  is not asked (`amount_question` is the same check for single-turn frontends).
 - The amount comes from the calculator tool (`calculate_cost_share` via
   `tools.registry`); its explanation is the citation, checked by the verifier.
 - Every other turn goes to `pipeline.run` unchanged (RAG with citations); the
@@ -87,6 +93,10 @@ _COST_TOPIC = re.compile(r"(rechnung|zahlen|bezahlen|kosten|facture|payer|frais|
 
 TEXT = {
     "de": {
+        "heard": "Ich habe {amounts} verstanden, stimmt das?",
+        "heard_amount": "{v} Franken",
+        "heard_and": " und ",
+        "heard_repeat": "Welcher Betrag stimmt nicht? Bitte sagen Sie die Frage noch einmal mit dem richtigen Betrag.",
         "ask_costs": "Wie hoch ist der Rechnungsbetrag in Franken?",
         "ask_franchise": "Welche Franchise haben Sie gewählt?",
         "understood": "Verstanden: {facts}. ",
@@ -105,6 +115,10 @@ TEXT = {
         "result": "Sie bezahlen CHF {customer}, die Versicherung CHF {insurer}. {explanation}",
     },
     "fr": {
+        "heard": "J'ai compris {amounts}, est-ce correct ?",
+        "heard_amount": "{v} francs",
+        "heard_and": " et ",
+        "heard_repeat": "Quel montant n'est pas correct ? Veuillez répéter la question avec le bon montant.",
         "ask_costs": "Quel est le montant de la facture en francs ?",
         "ask_franchise": "Quelle franchise avez-vous choisie ?",
         "understood": "D'accord : {facts}. ",
@@ -125,6 +139,10 @@ TEXT = {
                   "l'assurance CHF {insurer}.",
     },
     "it": {
+        "heard": "Ho capito {amounts}, è corretto?",
+        "heard_amount": "{v} franchi",
+        "heard_and": " e ",
+        "heard_repeat": "Quale importo non è corretto? Per favore ripeta la domanda con l'importo giusto.",
         "ask_costs": "A quanto ammonta la fattura in franchi?",
         "ask_franchise": "Quale franchigia ha scelto?",
         "understood": "D'accordo: {facts}. ",
@@ -144,6 +162,10 @@ TEXT = {
                   "{selbstbehalt_part}{hospital_it}), l'assicurazione CHF {insurer}.",
     },
     "en": {
+        "heard": "I understood {amounts}, is that right?",
+        "heard_amount": "{v} francs",
+        "heard_and": " and ",
+        "heard_repeat": "Which amount is wrong? Please say the question again with the right amount.",
         "ask_costs": "What is the amount of the bill in francs?",
         "ask_franchise": "Which deductible (Franchise) have you chosen?",
         "understood": "Understood: {facts}. ",
@@ -174,6 +196,8 @@ class Session:
     asked_slot: str | None = None  # slot asked in the previous turn
     last_filled: str | None = None  # target of an unlabeled correction ("nein, 300")
     noticed: bool = False  # the AI notice was sent with the first reply
+    pending_spoken: str | None = None  # spoken text whose amounts wait for "ja" (never logged)
+    pending_spans: list[tuple[int, int]] = field(default_factory=list)  # heard amounts in that text
 
     def public_slots(self) -> dict[str, Any]:
         return {name: self.slots.get(name) for name in SLOTS}
@@ -205,9 +229,19 @@ def _to_number(text: str) -> float:
     return float(text.replace(",", "."))
 
 
+MONEY_SLOTS = ("franchise", "costs", "franchise_used", "selbstbehalt_used")
+
+
 def extract(text: str) -> tuple[dict[str, Any], list[float]]:
     """Return (labelled slot values, unlabelled numbers) found in `text`."""
+    found, loose, _ = _extract(text)
+    return found, [value for value, _ in loose]
+
+
+def _extract(text: str) -> tuple[dict[str, Any], list[tuple[float, tuple[int, int]]], dict[str, tuple[int, int]]]:
+    """Like `extract`, plus the text span of every slot value and loose number."""
     found: dict[str, Any] = {}
+    spans: dict[str, tuple[int, int]] = {}
     taken: list[tuple[int, int]] = []
 
     def free(span: tuple[int, int]) -> bool:
@@ -217,6 +251,7 @@ def extract(text: str) -> tuple[dict[str, Any], list[float]]:
         slot = "selbstbehalt_used" if re.search(r"selbstbehalt|quote-part", match.group(0), re.I) else "franchise_used"
         if slot not in found:
             found[slot] = _to_number(match.group(1))
+            spans[slot] = match.span(1)
             taken.append(match.span(1))
     if _HOSPITAL.search(text):
         days = _DAYS.search(text)
@@ -230,14 +265,15 @@ def extract(text: str) -> tuple[dict[str, Any], list[float]]:
         for match in pattern.finditer(text):
             if free(match.span(1)):
                 found[slot] = _to_number(match.group(1))
+                spans[slot] = match.span(1)
                 taken.append(match.span(1))
                 break
     if _CHILD.search(text):
         found["person"] = "child"
     elif _ADULT.search(text):
         found["person"] = "adult"
-    loose = [_to_number(m.group(1)) for m in _NUMBER.finditer(text) if free(m.span(1))]
-    return found, loose
+    loose = [(_to_number(m.group(1)), m.span(1)) for m in _NUMBER.finditer(text) if free(m.span(1))]
+    return found, loose, spans
 
 
 def is_cost_question(text: str) -> bool:
@@ -247,13 +283,36 @@ def is_cost_question(text: str) -> bool:
 
 # --- Turn -------------------------------------------------------------------------
 
-def turn(session_id: str | None, text: str, *, small: bool = False) -> dict[str, Any]:
+def turn(session_id: str | None, text: str, *, small: bool = False, spoken: bool = False) -> dict[str, Any]:
     """Handle one user turn and return the standard output plus session fields.
+
+    `spoken=True` marks text that came from speech recognition: franc amounts in
+    it are read back once before the calculator runs (see the module rules).
 
     Extra fields: `session_id`, `slots` (current values, None = unknown) and
     `needs_confirmation` (True while the bot waits for "ja"/"nein").
     """
     session = get_session(session_id)
+    if session.pending_spoken is not None:
+        pending, spans = session.pending_spoken, session.pending_spans
+        session.pending_spoken, session.pending_spans = None, []
+        said_no = bool(_NO.search(text))
+        if _YES.search(text) and not said_no:
+            return _turn(session, pending, small=small, amounts_confirmed=True)
+        if said_no:
+            numbers = [m for m in _NUMBER.finditer(text)]
+            if len(numbers) == 1 and len(spans) == 1:  # "nein, 1200": replace the one heard amount
+                a, b = spans[0]
+                corrected = pending[:a] + numbers[0].group(1) + pending[b:]
+                return _turn(session, corrected, small=small, amounts_confirmed=True)
+            language = session.slots.get("language") or intents.language(pending)
+            return _reply(session, "clarify", TEXT[language]["heard_repeat"], language)
+        # Anything else is a new turn; the heard amounts are dropped.
+    return _turn(session, text, small=small, spoken=spoken)
+
+
+def _turn(session: Session, text: str, *, small: bool, spoken: bool = False,
+          amounts_confirmed: bool = False) -> dict[str, Any]:
     intent = intents.classify(text)
 
     # Guards first: these turns never touch the slots. "Combien dois-je payer ?" asks for an
@@ -270,12 +329,20 @@ def turn(session_id: str | None, text: str, *, small: bool = False) -> dict[str,
         session.slots["language"] = language
     language = session.slots["language"]
 
-    found, loose = extract(text)
+    found, loose_spans, spans = _extract(text)
+    loose = [value for value, _ in loose_spans]
     said_yes, said_no = bool(_YES.search(text)) and not _NO.search(text), bool(_NO.search(text))
     rules_only = not found and not loose and bool(_RULE_QUESTION.search(text))
     starts = not rules_only and (intent == "calculate" or is_cost_question(text) or bool(set(found) & set(REQUIRED)))
     if not session.calculating and not starts:
         return _with_session(pipeline.run(text, small=small), session)
+
+    if spoken:
+        heard = _heard_spans(session, found, loose_spans, spans)
+        if heard:  # read the heard amounts back before anything is stored or computed
+            session.pending_spoken, session.pending_spans = text, [span for _, span in heard]
+            return _reply(session, "clarify", _heard_text([value for value, _ in heard], language), language,
+                          needs_confirmation=True)
     session.calculating = True
 
     if session.awaiting_confirmation:
@@ -297,7 +364,40 @@ def turn(session_id: str | None, text: str, *, small: bool = False) -> dict[str,
     if not found and session.asked_slot and not starts:
         return _with_session(pipeline.run(text, small=small), session)  # side question while we wait
     _apply(session, found)
-    return _calculate_or_ask(session, language, confirmed=False)
+    return _calculate_or_ask(session, language, confirmed=amounts_confirmed)
+
+
+def _heard_spans(session: Session, found: dict[str, Any], loose: list[tuple[float, tuple[int, int]]],
+                 spans: dict[str, tuple[int, int]]) -> list[tuple[float, tuple[int, int]]]:
+    """Franc amounts the turn would store, with their text spans, in text order."""
+    heard = [(float(found[slot]), spans[slot]) for slot in MONEY_SLOTS if slot in found and slot in spans]
+    if not heard and loose and (session.awaiting_confirmation or session.asked_slot in REQUIRED):
+        heard = [loose[0]]  # a bare "500" that answers the open question
+    return sorted(heard, key=lambda item: item[1])
+
+
+def _heard_text(values: list[float], language: str) -> str:
+    texts = TEXT[language]
+    amounts = [texts["heard_amount"].format(v=_fmt(value)) for value in values]
+    joined = ", ".join(amounts[:-1]) + texts["heard_and"] + amounts[-1] if len(amounts) > 1 else amounts[0]
+    return texts["heard"].format(amounts=joined)
+
+
+def amount_question(text: str) -> str | None:
+    """The read-back question for spoken `text`, or None if it holds no franc amount to compute with.
+
+    For frontends without a dialog session (Streamlit puts the transcript into the
+    question field and waits for "Fragen" instead of answering at once).
+    """
+    intent = intents.classify(text)
+    if intent in intents.FIXED_REPLIES or (intent == "no_recommendation" and not is_cost_question(text)):
+        return None
+    found, _, spans = _extract(text)
+    rules_only = not found and bool(_RULE_QUESTION.search(text))
+    if rules_only or not (intent == "calculate" or is_cost_question(text) or set(found) & set(REQUIRED)):
+        return None
+    heard = sorted((spans[slot], float(found[slot])) for slot in MONEY_SLOTS if slot in found and slot in spans)
+    return _heard_text([value for _, value in heard], intents.language(text)) if heard else None
 
 
 def _apply(session: Session, found: dict[str, Any]) -> None:

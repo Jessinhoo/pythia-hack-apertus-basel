@@ -34,6 +34,33 @@ class LanguagePickTest(unittest.TestCase):
             self.assertEqual(stt.model_name(), "x/y")
 
 
+class NumberWordsTest(unittest.TestCase):
+    """German transcripts get digits (speech.numbers); the model's own text stays in text_raw."""
+
+    def _run(self, language, spoken):
+        class Segment:
+            text = spoken
+
+        class Info:
+            duration = 2.0
+
+        class Model:
+            def transcribe(self, audio, **kwargs):
+                return [Segment()], Info()
+
+        with mock.patch.object(stt, "_load", return_value=Model()), mock.patch.object(stt, "_decode"):
+            return stt.transcribe("x.wav", language=language)
+
+    def test_german_number_words_become_digits(self):
+        out = self._run("de", "Ich habe eine Rechnung über dreihundert Franken.")
+        self.assertEqual(out["text"], "Ich habe eine Rechnung über 300 Franken.")
+        self.assertEqual(out["text_raw"], "Ich habe eine Rechnung über dreihundert Franken.")
+
+    def test_french_text_is_unchanged(self):
+        out = self._run("fr", "J'ai une facture de trois cents francs.")
+        self.assertEqual(out["text"], out["text_raw"])
+
+
 class TranscribeBytesTest(unittest.TestCase):
     def test_bytes_go_to_a_temp_file_that_is_removed(self):
         seen = {}

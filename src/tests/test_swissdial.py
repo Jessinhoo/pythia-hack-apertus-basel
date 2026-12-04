@@ -95,6 +95,34 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual(rows[("base", "all")]["wer"], round(2 / 6, 3))  # errors / all reference words
         self.assertEqual(rows[("base", "all")]["mean_latency_ms"], 200)
 
+    def test_wer_without_numbers_ignores_number_style(self):
+        # A model that spells numbers out must not lose on sentences that contain numbers.
+        manifest = [
+            {"id": "1", "dialect": "bs", "reference_de": "für 2020 geplant",
+             "reference_de_spelled": "für zweitausendzwanzig geplant"},
+            {"id": "2", "dialect": "bs", "reference_de": "a b", "reference_de_spelled": "a b"},
+        ]
+        hyps = {"spells": [
+            {"id": "1", "dialect": "bs", "hypothesis": "für zweitausendzwanzig geplant", "latency_ms": "1"},
+            {"id": "2", "dialect": "bs", "hypothesis": "a x", "latency_ms": "1"},
+        ]}
+        row = {(r["system"], r["dialect"]): r for r in score(manifest, hyps)}[("spells", "bs")]
+        self.assertEqual(row["wer"], 0.4)  # number style counts against it here
+        self.assertEqual(row["wer_no_numbers"], 0.5)  # only sentence 2
+        self.assertEqual(row["sentences_no_numbers"], 1)
+
+    def test_digits_variant_converts_number_words(self):
+        from eval.swissdial import with_digits
+
+        manifest = [{"id": "1", "dialect": "bs", "reference_de": "für 2020 geplant",
+                     "reference_de_spelled": "für zweitausendzwanzig geplant"}]
+        hyps = {"spells": [{"id": "1", "dialect": "bs", "hypothesis": "für zweitausendzwanzig geplant",
+                            "latency_ms": "1"}]}
+        hyps.update(with_digits(hyps))
+        rows = {(r["system"], r["dialect"]): r for r in score(manifest, hyps)}
+        self.assertEqual(rows[("spells", "bs")]["wer"], round(1 / 3, 3))
+        self.assertEqual(rows[("spells+digits", "bs")]["wer"], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -19,7 +19,7 @@ from typing import Any
 import streamlit as st
 
 from app import extras, mock
-from core import pipeline
+from core import dialog, pipeline
 from knowledge import store
 
 APP_DIR = Path(__file__).parent
@@ -37,6 +37,8 @@ LABEL_RECORD = "Frage sprechen"
 STT_LOADING = "Ich höre zu"
 STT_ERROR = "Die Aufnahme konnte nicht verarbeitet werden. Bitte noch einmal aufnehmen oder die Frage tippen."
 STT_EMPTY = "In der Aufnahme war keine Frage zu hören. Bitte noch einmal aufnehmen."
+# Shown after a spoken franc amount; the bot computes only after "Fragen" (core.dialog.amount_question).
+AMOUNT_HINT = "Wenn ja, tippen Sie auf «Fragen». Sonst korrigieren Sie den Betrag im Feld."
 LOADING = "Apertus antwortet"
 ERROR_LABEL = "Fehler"
 ERROR_TEXT = "Die Antwort konnte nicht erstellt werden."
@@ -244,12 +246,14 @@ def _clear() -> None:
     st.session_state["result"] = None
     st.session_state["error"] = False
     st.session_state["translate"] = None
+    st.session_state["amount_check"] = None
 
 
 def _use_example(question: str) -> None:
     """Example button: put the question into the field and ask it on this rerun."""
     st.session_state["question"] = question
     st.session_state["pending"] = question
+    st.session_state["amount_check"] = None  # typed example, nothing heard
 
 
 def examples_row(language: str = "de") -> None:
@@ -344,7 +348,11 @@ def main() -> None:
     transcript = st.session_state.pop("transcript", None)
     if transcript:
         st.session_state["question"] = transcript
-        st.session_state["pending"] = transcript
+        # A heard franc amount is read back once before anything is computed: speech
+        # recognition can mishear a number. Without an amount the question is asked at once.
+        st.session_state["amount_check"] = dialog.amount_question(transcript)
+        if not st.session_state["amount_check"]:
+            st.session_state["pending"] = transcript
 
     # Not an st.form: a recorder inside a form would only report on submit, and speech
     # is the main input, so the microphone sits in the card next to the buttons.
@@ -356,9 +364,14 @@ def main() -> None:
             recorded = st.audio_input(LABEL_RECORD, key=f"recorded_{st.session_state.get('recorder_round', 0)}",
                                       label_visibility="collapsed")
 
+    amount_check = st.session_state.get("amount_check")
+    if amount_check and not asked:
+        st.info(f"{amount_check} {AMOUNT_HINT}")
+
     slot = st.empty()
 
     if asked and question.strip():
+        st.session_state["amount_check"] = None
         _answer(question.strip(), slot)
 
     pending = st.session_state.pop("pending", None)
