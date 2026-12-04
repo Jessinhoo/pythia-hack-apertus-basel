@@ -19,7 +19,7 @@ from typing import Any
 import streamlit as st
 
 from app import evaluation, extras, mock
-from core import dialog, intents, pipeline
+from core import dialog, handover, intents, pipeline
 from knowledge import store
 from speech import numbers
 
@@ -144,16 +144,37 @@ def error_html() -> str:
     )
 
 
+# Readable names for the source list (Jack's phone test 04.12.: "calc, explanation" and
+# "Franchise, Franchise" said nothing to a caller). Unknown documents keep their index title.
+CALC_SOURCE = ("Berechnung", "Rechner: Franchise, dann 10 % Selbstbehalt, höchstens CHF 700 pro Jahr")
+DOCUMENT_NAMES = {
+    "kvg_kostenbeteiligung_de.md": "Kostenbeteiligung nach KVG",
+    "kvg_participation_fr.md": "Participation aux coûts (LAMal)",
+}
+
+
+def source_label(citation: dict[str, Any]) -> tuple[str, str]:
+    """(document, location) as shown to the caller."""
+    source = str(citation.get("source", ""))
+    if source.startswith("calc"):
+        return CALC_SOURCE
+    name = DOCUMENT_NAMES.get(source.split("#", 1)[0]) or store.document_title(source)
+    location = str(citation.get("location") or "")
+    return name, "" if location == name else location
+
+
 def sources_html(citations: list[dict[str, Any]]) -> str:
     """Source block under every answer, also when there are no sources:
-    document, location and the verbatim quote the verifier checked."""
-    if citations:
+    document, location and the verbatim quote the verifier checked (each source once)."""
+    unique = list({(c.get("source"), c.get("quote")): c for c in citations}.values())
+    if unique:
         items = "".join(
-            f"<li><strong>{esc(store.document_title(c['source']))}</strong>"
-            + (f", {esc(c['location'])}" if c.get("location") else "")
+            f"<li><strong>{esc(name)}</strong>"
+            + (f", {esc(location)}" if location else "")
             + (f'<br><q class="app-quote">{esc(c["quote"])}</q>' if c.get("quote") else "")
             + "</li>"
-            for c in citations
+            for c in unique
+            for name, location in [source_label(c)]
         )
         body = f"<ul>{items}</ul>"
     else:
@@ -226,6 +247,7 @@ def answer_html(result: dict[str, Any]) -> str:
         f'<span class="{tag_class}">{esc(tag)}</span>'
         f"{review}"
         f'<p class="app-answer__text">{esc(result["answer"])}</p>'
+        f'<p class="app-ai-notice">{esc(handover.AI_NOTICE.get(result.get("language"), handover.AI_NOTICE["de"]))}</p>'
         f"{calculation_html(result)}"
         f"{sources_html(result.get('citations', []))}"
         "</article>"
