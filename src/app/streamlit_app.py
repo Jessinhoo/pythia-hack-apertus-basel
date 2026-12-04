@@ -8,6 +8,7 @@ Colors, fonts, spacing, radius and the focus ring come from `tokens.css` only;
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import html
 import logging
@@ -17,7 +18,7 @@ from typing import Any
 
 import streamlit as st
 
-from app import mock
+from app import extras, mock
 from core import pipeline
 from knowledge import store
 
@@ -49,8 +50,8 @@ NO_SOURCES = "Keine Quelle für diese Antwort."
 ABSTAIN_TAG = "Keine Quelle"
 ABSTAIN_TEXT = "Dazu finde ich in den hinterlegten Dokumenten keine Quelle."
 ABSTAIN_HINT = (
-    "Pythia beantwortet nur, was sich mit diesen Dokumenten belegen lässt. "
-    "Bitte formulieren Sie die Frage anders oder fragen Sie zu einem dieser Themen."
+    "Pythia beantwortet Fragen zu Franchise, Selbstbehalt und Spitalbeitrag in der Grundversicherung. "
+    "Formulieren Sie die Frage etwas anders oder probieren Sie eines dieser Beispiele."
 )
 SEARCHED = "Durchsucht"
 MOCK_TAG = "Mock"
@@ -59,6 +60,13 @@ VERIFIED = "Zitate geprüft"
 REVIEW_LABEL = "Nicht bestätigt"
 REVIEW_TEXT = "Mindestens ein Zitat steht so nicht in den Quellen. Bitte prüfen Sie die Antwort."
 FOOTER = "Team Pythia · Hack Apertus Basel 2026 · Prototyp, kein offizielles Angebot der CSS"
+EXAMPLES_LABEL = "Probieren Sie zum Beispiel"
+TRANSLATE_LABEL = "Antwort übersetzen"
+TRANSLATING = "Apertus übersetzt"
+TRANSLATION_NOTE = "Übersetzung durch Apertus. Massgebend ist die Antwort oben mit den geprüften Quellen."
+TRANSLATION_FAILED = "Die Übersetzung konnte nicht sicher erstellt werden (Beträge müssen gleich bleiben)."
+LOGO = APP_DIR / "assets" / "hack-apertus-logo.svg"
+LOGO_ALT = "Hack Apertus"
 
 # The error icon is drawn in theme.css (.app-error__icon): st.html strips inline SVG.
 ERROR_ICON = '<span class="app-error__icon" aria-hidden="true"></span>'
@@ -78,9 +86,18 @@ def load_styles() -> None:
 
 
 # --- Rendering -----------------------------------------------------------------
+def logo_html() -> str:
+    """Event logo top right of the header (see assets/README.md for source and terms); '' if missing."""
+    if not LOGO.exists():
+        return ""
+    data = base64.b64encode(LOGO.read_bytes()).decode("ascii")
+    return f'<img class="app-logo" src="data:image/svg+xml;base64,{data}" alt="{esc(LOGO_ALT)}">'
+
+
 def header() -> None:
     st.html(
         '<header class="app-band app-band--header">'
+        f"{logo_html()}"
         f'<p class="py-eyebrow">{esc(EYEBROW)}</p>'
         f'<h1 class="py-h1 app-wordmark">{esc(TITLE)}</h1>'
         f'<p class="app-lead">{esc(LEAD)}</p>'
@@ -164,12 +181,8 @@ def answer_html(result: dict[str, Any]) -> str:
     if result["status"] == "answered":
         tag += f" · {VERIFIED}"
     elif result["status"] == "abstained" and result.get("intent") == "off_topic":
-        return (  # outside the topic: the fixed reply, not "no source found"
-            '<article class="py-card app-answer">'
-            f'<span class="py-tag">{esc(tag)}</span>'
-            f'<p class="app-answer__text">{esc(result["answer"])}</p>'
-            "</article>"
-        )
+        # Outside the topic: a friendly card, not "no source found" (nothing was searched).
+        return extras.off_topic_html(result.get("language", "de"))
     elif result["status"] == "abstained":
         tag += f" · {ABSTAIN_TAG}"
         return (
@@ -192,9 +205,18 @@ def answer_html(result: dict[str, Any]) -> str:
         f'<span class="{tag_class}">{esc(tag)}</span>'
         f"{review}"
         f'<p class="app-answer__text">{esc(result["answer"])}</p>'
+        f"{calculation_html(result)}"
         f"{sources_html(result.get('citations', []))}"
         "</article>"
     )
+
+
+def calculation_html(result: dict[str, Any]) -> str:
+    """Cost bar and calculation steps for a confirmed calculator answer, else ''."""
+    calc = extras.calculation(result)
+    if calc is None:
+        return ""
+    return f'<div class="app-calc">{extras.cost_bar_html(calc)}{extras.steps_html(calc)}</div>'
 
 
 def _warm_up() -> None:
@@ -217,11 +239,54 @@ def _clear() -> None:
     st.session_state["result"] = None
     st.session_state["error"] = False
     st.session_state["heard"] = None
+    st.session_state["translate"] = None
+
+
+def _use_example(question: str) -> None:
+    """Example button: put the question into the field and ask it on this rerun."""
+    st.session_state["question"] = question
+    st.session_state["pending"] = question
+
+
+def examples_row(language: str = "de") -> None:
+    """Example questions as small pill buttons; a click asks the question."""
+    with st.container(key="examples"):
+        st.html(f'<p class="app-examples__label">{esc(EXAMPLES_LABEL)}</p>')
+        for i, question in enumerate(extras.examples(language)):
+            st.button(question, key=f"example_{i}", type="tertiary", on_click=_use_example, args=(question,))
+
+
+def translation_row(result: dict[str, Any]) -> None:
+    """Translate the answer into another language with Apertus (cached per run and language)."""
+    original = result.get("language", "de")
+    options = [code for code in extras.LANGUAGES if code != original]
+    with st.container(key="translate_row"):
+        target = st.pills(TRANSLATE_LABEL, options, key="translate",
+                          format_func=lambda code: extras.LANGUAGES[code])
+        if not target:
+            return
+        cache = st.session_state.setdefault("translations", {})
+        cache_key = (result.get("meta", {}).get("run_id"), target)
+        if cache_key not in cache:
+            spot = st.empty()
+            spot.html(loading_html(TRANSLATING))
+            cache[cache_key] = extras.translate(result["answer"], target)
+            spot.empty()
+        translated = cache[cache_key]
+        if translated is None:
+            st.html(f'<p class="app-translation__note">{esc(TRANSLATION_FAILED)}</p>')
+        else:
+            st.html(
+                f'<div class="app-translation" lang="{esc(target)}">'
+                f'<p class="app-translation__text">{esc(translated)}</p>'
+                f'<p class="app-translation__note">{esc(TRANSLATION_NOTE)}</p></div>'
+            )
 
 
 def _answer(question: str, slot: Any) -> None:
     """Run the pipeline and keep the result (or the error flag) in the session."""
     slot.html(loading_html())
+    st.session_state["translate"] = None
     try:
         result = pipeline.run(question)
     except Exception:  # noqa: BLE001 - run() returns errors, but never crash the page
@@ -287,6 +352,11 @@ def main() -> None:
         st.session_state["heard"] = None
         _answer(question.strip(), slot)
 
+    pending = st.session_state.pop("pending", None)
+    if pending:
+        st.session_state["heard"] = None
+        _answer(pending, slot)
+
     audio = recorded or uploaded
     if audio is not None:
         data = audio.getvalue()
@@ -302,7 +372,7 @@ def main() -> None:
     if st.session_state.get("heard"):
         heard_slot.html(f'<p class="app-heard"><strong>{esc(HEARD)}:</strong> «{esc(st.session_state["heard"])}»</p>')
 
-    # Preview a state without typing: ?state=loading | error | answer | review | abstained
+    # Preview a state without typing: ?state=loading | error | answer | review | abstained | offtopic
     preview = st.query_params.get("state")
     if preview == "loading":
         slot.html(loading_html())
@@ -310,10 +380,18 @@ def main() -> None:
         slot.html(error_html())
     elif preview in ("answer", "review", "abstained"):
         slot.html(answer_html(mock.sample(preview)))
+    elif preview == "offtopic":
+        slot.html(answer_html(pipeline.run("spielt barcelona morgen?")))
     elif st.session_state["result"] is not None:
         slot.html(answer_html(st.session_state["result"]))
     else:
         slot.empty()
+
+    result = st.session_state["result"] if not preview else None
+    if preview in ("abstained", "offtopic") or result is None or result["status"] == "abstained":
+        examples_row(result.get("language", "de") if result else "de")
+    elif result["status"] in ("answered", "needs_review"):
+        translation_row(result)
 
     footer()
 

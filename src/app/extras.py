@@ -1,0 +1,210 @@
+"""Small UI extras for the Streamlit demo, kept free of Streamlit so they can be tested.
+
+- Off-topic card: a friendly "nice try" card with example questions instead of
+  "no source found" (the question was outside the topic, not unanswered).
+- Cost split: bar "you pay / the insurer pays" and the steps of the calculation,
+  recomputed from the calculator arguments of the run (no amounts from the model).
+- Translation of an answer into de/fr/it/en via Apertus (core.model only). A
+  translation is shown only if every amount of the original is still in it.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+import re
+from typing import Any
+
+from core import model
+from tools import calculator
+
+
+def esc(value: Any) -> str:
+    return html.escape(str(value), quote=True)
+
+
+# --- Example questions (clickable, they fill the question field) -----------------
+EXAMPLES = {
+    "de": (
+        "Ich habe eine Rechnung über 1000 Franken und eine Franchise von 300. Was zahle ich?",
+        "Was ist der Unterschied zwischen Franchise und Selbstbehalt?",
+        "Wie hoch ist der Spitalbeitrag pro Tag?",
+    ),
+    "fr": (
+        "J'ai une facture de 1000 francs et une franchise de 300. Combien dois-je payer ?",
+        "Quelle est la différence entre la franchise et la quote-part ?",
+        "Combien coûte la contribution hospitalière par jour ?",
+    ),
+    "it": (
+        "Ho una fattura di 1000 franchi e una franchigia di 300. Quanto devo pagare?",
+        "Qual è la differenza tra franchigia e aliquota percentuale?",
+        "Quanto costa il contributo ai costi ospedalieri al giorno?",
+    ),
+}
+
+
+def examples(language: str = "de") -> tuple[str, ...]:
+    return EXAMPLES.get(language, EXAMPLES["de"])
+
+
+# --- Off-topic card -----------------------------------------------------------------
+OFF_TOPIC = {
+    "de": {
+        "tag": "Ausserhalb des Themas",
+        "title": "Haha, guter Versuch!",
+        "hint": "Da muss ich passen. Pythia beantwortet nur Fragen zu den Kosten in der Grundversicherung: "
+                "Franchise, Selbstbehalt und Spitalbeitrag, und was Sie von einer Rechnung selber bezahlen.",
+    },
+    "fr": {
+        "tag": "Hors sujet",
+        "title": "Haha, bien essayé !",
+        "hint": "Là, je dois passer. Pythia répond seulement aux questions sur les coûts de l'assurance de base : "
+                "franchise, quote-part et contribution hospitalière, et ce que vous payez vous-même sur une facture.",
+    },
+    "it": {
+        "tag": "Fuori tema",
+        "title": "Haha, bel tentativo!",
+        "hint": "Qui devo passare. Pythia risponde solo a domande sui costi dell'assicurazione di base: "
+                "franchigia, aliquota percentuale e contributo ospedaliero, e quanto paga lei di una fattura.",
+    },
+}
+
+
+def off_topic_html(language: str) -> str:
+    """Card for questions outside the topic: no 'no source' tag, no sources box.
+    The example questions are rendered as buttons right below (Streamlit widgets)."""
+    text = OFF_TOPIC.get(language, OFF_TOPIC["de"])
+    return (
+        '<article class="py-card app-answer app-offtopic">'
+        f'<span class="py-tag">{esc(text["tag"])}</span>'
+        '<div class="app-offtopic__icon" aria-hidden="true"></div>'
+        f'<h2 class="app-offtopic__title">{esc(text["title"])}</h2>'
+        f'<p class="app-offtopic__hint">{esc(text["hint"])}</p>'
+        "</article>"
+    )
+
+
+# --- Cost split ------------------------------------------------------------------------
+_CALC_ARGS = ("costs", "franchise", "franchise_used", "selbstbehalt_used", "person", "hospital_days")
+
+
+def calculation(result: dict[str, Any]) -> dict[str, Any] | None:
+    """The calculator result behind an answer, recomputed from the run's last successful
+    calculate_cost_share call; None if the answer is not a confirmed calculation."""
+    if result.get("status") != "answered":
+        return None
+    if not any(str(c.get("source", "")).startswith("calc#") for c in result.get("citations", [])):
+        return None
+    for step in reversed(result.get("meta", {}).get("steps", [])):
+        if step.get("tool") != "calculate_cost_share" or not step.get("ok"):
+            continue
+        arguments = step.get("arguments")
+        if isinstance(arguments, str):
+            try:
+                arguments = json.loads(arguments)
+            except ValueError:
+                return None
+        if not isinstance(arguments, dict):
+            return None
+        try:
+            return calculator.cost_share(**{k: v for k, v in arguments.items() if k in _CALC_ARGS})
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def chf(value: float) -> str:
+    """CHF 1'234.50 / CHF 300 (Swiss thousands separator)."""
+    whole, cents = f"{float(value):.2f}".split(".")
+    whole = f"{int(whole):,}".replace(",", "'")
+    return f"CHF {whole}" if cents == "00" else f"CHF {whole}.{cents}"
+
+
+def cost_bar_html(calc: dict[str, Any]) -> str:
+    """Bar 'Sie zahlen' vs. 'Die Versicherung zahlt', widths in % of the bill."""
+    customer, insurer = calc["customer_total"], calc["insurer_total"]
+    total = customer + insurer
+    if total <= 0:
+        return ""
+    share = round(customer / total * 100)
+    share = min(max(share, 2 if customer else 0), 100 if not insurer else 98)  # both parts stay visible
+    label = f"Aufteilung der Rechnung: Sie zahlen {chf(customer)}, die Versicherung zahlt {chf(insurer)}."
+    return (
+        f'<figure class="app-split" role="img" aria-label="{esc(label)}">'
+        '<div class="app-split__bar" aria-hidden="true">'
+        f'<span class="app-split__you" style="width:{share}%"></span>'
+        f'<span class="app-split__insurer" style="width:{100 - share}%"></span>'
+        "</div>"
+        '<figcaption class="app-split__legend">'
+        f'<span><i class="app-split__dot app-split__dot--you"></i>Sie zahlen <strong>{esc(chf(customer))}</strong></span>'
+        f'<span><i class="app-split__dot app-split__dot--insurer"></i>Versicherung <strong>{esc(chf(insurer))}</strong></span>'
+        "</figcaption></figure>"
+    )
+
+
+def steps(calc: dict[str, Any]) -> list[str]:
+    """The calculation as short sentences, in the order the law applies it."""
+    lines = [f"Rechnung: {chf(calc['costs'])}."]
+    lines.append(f"Zuerst zahlen Sie die Franchise, soweit sie noch offen ist: {chf(calc['franchise_part'])}.")
+    above = calc["costs"] - calc["franchise_part"]
+    if above > 0:
+        lines.append(
+            f"Vom Rest ({chf(above)}) zahlen Sie 10 % Selbstbehalt: {chf(calc['selbstbehalt_part'])} "
+            "(höchstens CHF 700 im Jahr, Kinder CHF 350)."
+        )
+    if calc["spitalbeitrag_part"]:
+        lines.append(f"Dazu kommt der Spitalbeitrag: {chf(calc['spitalbeitrag_part'])}.")
+    lines.append(f"Total für Sie: {chf(calc['customer_total'])}. Die Versicherung übernimmt {chf(calc['insurer_total'])}.")
+    return lines
+
+
+def steps_html(calc: dict[str, Any]) -> str:
+    items = "".join(f"<li>{esc(line)}</li>" for line in steps(calc))
+    return (
+        '<details class="app-steps"><summary>So rechne ich</summary>'
+        f"<ol>{items}</ol></details>"
+    )
+
+
+# --- Translation via Apertus ---------------------------------------------------------------
+LANGUAGES = {"de": "Deutsch", "fr": "Français", "it": "Italiano", "en": "English"}
+_LANGUAGE_NAMES = {"de": "German", "fr": "French", "it": "Italian", "en": "English"}
+_NUMBER = re.compile(r"\d(?:[\d'’]|[.,](?=\d))*")
+
+
+def _numbers(text: str) -> list[str]:
+    """All numbers as normalised values: 1'000.50 = 1,000.50 and 12,50 = 12.50, so formats may differ."""
+    values = []
+    for raw in _NUMBER.findall(text):
+        number = re.sub(r"[’']", "", raw)
+        if "," in number and "." in number or re.fullmatch(r"\d{1,3}(?:,\d{3})+", number):
+            number = number.replace(",", "")  # English thousands separator
+        number = number.replace(",", ".")
+        try:
+            values.append(f"{float(number):.2f}")
+        except ValueError:
+            values.append(number)
+    return sorted(values)
+
+
+def translate(text: str, target: str) -> str | None:
+    """Translate an answer with Apertus. None if the call fails or an amount changed:
+    a translated answer must never show different numbers than the verified original."""
+    if target not in _LANGUAGE_NAMES:
+        return None
+    messages = [
+        {"role": "system", "content": (
+            f"Translate the user's text into {_LANGUAGE_NAMES[target]}. Swiss health insurance context: "
+            "keep every number and every CHF amount exactly as written, keep the terms Franchise/franchise/"
+            "franchigia, Selbstbehalt/quote-part/aliquota percentuale accurate. Output only the translation."
+        )},
+        {"role": "user", "content": text},
+    ]
+    try:
+        reply = model.chat(messages, temperature=0)
+    except Exception:  # noqa: BLE001 - a failed translation only hides the translation
+        return None
+    translated = str(reply.get("content") or "").strip()
+    if not translated or _numbers(translated) != _numbers(text):
+        return None
+    return translated
