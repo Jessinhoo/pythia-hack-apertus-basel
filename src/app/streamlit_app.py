@@ -8,6 +8,7 @@ Colors, fonts, spacing, radius and the focus ring come from `tokens.css` only;
 
 from __future__ import annotations
 
+import hashlib
 import html
 import logging
 import threading
@@ -31,6 +32,14 @@ LABEL_QUESTION = "Was möchten Sie wissen?"
 PLACEHOLDER = "z. B. Ich habe eine Rechnung über 1000 Franken und eine Franchise von 300. Was zahle ich?"
 BTN_ASK = "Fragen"
 BTN_CLEAR = "Leeren"
+LABEL_AUDIO = "Oder per Sprache fragen"
+LABEL_RECORD = "Frage aufnehmen"
+LABEL_UPLOAD = "Audiodatei hochladen (wav, mp3, m4a)"
+HEARD = "Verstanden"
+STT_LOADING = "Ich höre zu"
+STT_ERROR = "Die Aufnahme konnte nicht verarbeitet werden. Bitte noch einmal aufnehmen oder die Frage tippen."
+STT_EMPTY = "In der Aufnahme war keine Frage zu hören. Bitte noch einmal aufnehmen."
+UPLOAD_TYPES = ["wav", "mp3", "m4a", "ogg", "flac"]
 LOADING = "Apertus antwortet"
 ERROR_LABEL = "Fehler"
 ERROR_TEXT = "Die Antwort konnte nicht erstellt werden."
@@ -83,10 +92,10 @@ def footer() -> None:
     st.html(f'<footer class="app-band app-band--footer"><p>{esc(FOOTER)}</p></footer>')
 
 
-def loading_html() -> str:
+def loading_html(text: str = LOADING) -> str:
     return (
         '<div class="py-card app-loading" role="status">'
-        f"<p>{esc(LOADING)}</p>"
+        f"<p>{esc(text)}</p>"
         '<div class="app-progress" aria-hidden="true"><div class="app-progress__bar"></div></div>'
         "</div>"
     )
@@ -207,6 +216,47 @@ def _clear() -> None:
     st.session_state["question"] = ""
     st.session_state["result"] = None
     st.session_state["error"] = False
+    st.session_state["heard"] = None
+
+
+def _answer(question: str, slot: Any) -> None:
+    """Run the pipeline and keep the result (or the error flag) in the session."""
+    slot.html(loading_html())
+    try:
+        result = pipeline.run(question)
+    except Exception:  # noqa: BLE001 - run() returns errors, but never crash the page
+        log.exception("Pipeline crashed")
+        result = None
+    if result is None or result["status"] == "error":
+        if result is not None:
+            log.warning("Pipeline error (run %s): %s", result["meta"].get("run_id"), result["answer"])
+        st.session_state["result"] = None
+        st.session_state["error"] = True
+    else:
+        st.session_state["result"] = result
+        st.session_state["error"] = False
+
+
+def _transcribe(data: bytes, name: str, slot: Any) -> str | None:
+    """Audio bytes -> question text via Whisper. Shows a notice and returns None on failure."""
+    from speech import stt  # heavy import, only when audio is used
+
+    slot.html(loading_html(STT_LOADING))
+    suffix = Path(name or "audio.wav").suffix or ".wav"
+    try:
+        heard = stt.transcribe_bytes(data, suffix)
+    except Exception:  # noqa: BLE001 - a broken recording must not crash the page
+        log.exception("Transcription failed")
+        st.warning(STT_ERROR)
+        slot.empty()
+        return None
+    log.info("STT %s ms, language %s", heard["latency_ms"], heard["language"])
+    text = heard["text"].strip()
+    if not text:
+        st.warning(STT_EMPTY)
+        slot.empty()
+        return None
+    return text
 
 
 def main() -> None:
@@ -216,6 +266,7 @@ def main() -> None:
 
     st.session_state.setdefault("result", None)
     st.session_state.setdefault("error", False)
+    st.session_state.setdefault("heard", None)
 
     header()
 
@@ -225,23 +276,31 @@ def main() -> None:
         asked = col_ask.form_submit_button(BTN_ASK, type="primary")
         col_clear.form_submit_button(BTN_CLEAR, type="secondary", on_click=_clear)
 
+    with st.expander(LABEL_AUDIO, expanded=False):
+        recorded = st.audio_input(LABEL_RECORD, key="recorded")
+        uploaded = st.file_uploader(LABEL_UPLOAD, type=UPLOAD_TYPES, key="uploaded")
+
+    heard_slot = st.empty()
     slot = st.empty()
 
     if asked and question.strip():
-        slot.html(loading_html())
-        try:
-            result = pipeline.run(question.strip())
-        except Exception:  # noqa: BLE001 - run() returns errors, but never crash the page
-            log.exception("Pipeline crashed")
-            result = None
-        if result is None or result["status"] == "error":
-            if result is not None:
-                log.warning("Pipeline error (run %s): %s", result["meta"].get("run_id"), result["answer"])
-            st.session_state["result"] = None
-            st.session_state["error"] = True
-        else:
-            st.session_state["result"] = result
-            st.session_state["error"] = False
+        st.session_state["heard"] = None
+        _answer(question.strip(), slot)
+
+    audio = recorded or uploaded
+    if audio is not None:
+        data = audio.getvalue()
+        digest = hashlib.sha256(data).hexdigest()
+        # Widgets keep their value across reruns: transcribe each recording only once.
+        if digest != st.session_state.get("audio_digest"):
+            st.session_state["audio_digest"] = digest
+            heard = _transcribe(data, audio.name, slot)
+            st.session_state["heard"] = heard
+            if heard:
+                _answer(heard, slot)
+
+    if st.session_state.get("heard"):
+        heard_slot.html(f'<p class="app-heard"><strong>{esc(HEARD)}:</strong> «{esc(st.session_state["heard"])}»</p>')
 
     # Preview a state without typing: ?state=loading | error | answer | review | abstained
     preview = st.query_params.get("state")

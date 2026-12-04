@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from speech import stt
@@ -31,6 +32,36 @@ class LanguagePickTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"STT_LANGUAGES": "de, fr ,it", "STT_MODEL": "x/y"}):
             self.assertEqual(stt.allowed_languages(), ["de", "fr", "it"])
             self.assertEqual(stt.model_name(), "x/y")
+
+
+class TranscribeBytesTest(unittest.TestCase):
+    def test_bytes_go_to_a_temp_file_that_is_removed(self):
+        seen = {}
+
+        def fake(path, language=None):
+            seen["path"], seen["exists"] = path, os.path.exists(path)
+            return {"text": "Was ist die Franchise?", "language": "de"}
+
+        with mock.patch.object(stt, "transcribe", side_effect=fake):
+            out = stt.transcribe_bytes(b"RIFFdata", "m4a")
+        self.assertEqual(out["text"], "Was ist die Franchise?")
+        self.assertTrue(seen["exists"] and seen["path"].endswith(".m4a"))
+        self.assertFalse(os.path.exists(seen["path"]))
+
+    def test_rejects_empty_large_and_unknown_input(self):
+        with self.assertRaises(ValueError):
+            stt.transcribe_bytes(b"")
+        with self.assertRaises(ValueError):
+            stt.transcribe_bytes(b"x" * (stt.MAX_AUDIO_BYTES + 1))
+        with self.assertRaises(ValueError):
+            stt.transcribe_bytes(b"x", ".exe")
+
+    def test_real_case_audio_is_understood(self):
+        audio = Path(__file__).resolve().parents[2] / "data" / "01_basel_frage01.wav"
+        if not audio.exists() or not os.getenv("RUN_STT_MODEL"):
+            self.skipTest("set RUN_STT_MODEL=1 to run Whisper on a case audio")
+        out = stt.transcribe_bytes(audio.read_bytes(), ".wav")
+        self.assertIn("franchise", out["text"].lower())
 
 
 if __name__ == "__main__":

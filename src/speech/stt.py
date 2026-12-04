@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 import time
 from functools import lru_cache
 from typing import Any
@@ -29,6 +30,10 @@ from dotenv import load_dotenv
 load_dotenv()
 
 DEFAULT_MODEL = "deepdml/faster-whisper-large-v3-turbo-ct2"
+
+# Upper bound for audio sent from the browser (a spoken question is well below 1 MB).
+MAX_AUDIO_BYTES = 10 * 1024 * 1024
+AUDIO_SUFFIXES = (".wav", ".mp3", ".m4a", ".ogg", ".flac", ".webm")
 
 # Vocabulary hints per language (not a transcript, only spellings).
 PROMPTS = {
@@ -119,6 +124,26 @@ def transcribe(path: str, language: str | None = None) -> dict[str, Any]:
         "latency_ms": round((time.perf_counter() - started) * 1000),
         "model": model_name(),
     }
+
+
+def transcribe_bytes(data: bytes, suffix: str = ".wav", language: str | None = None) -> dict[str, Any]:
+    """Transcribe audio received as bytes (browser recording or upload).
+
+    The bytes go to a temporary file that is deleted right after decoding:
+    voice recordings are personal data and are never kept.
+    Raises ValueError for empty, too large or unsupported input.
+    """
+    if not data:
+        raise ValueError("empty audio")
+    if len(data) > MAX_AUDIO_BYTES:
+        raise ValueError(f"audio larger than {MAX_AUDIO_BYTES // (1024 * 1024)} MB")
+    suffix = suffix.lower() if suffix.startswith(".") else f".{suffix.lower()}"
+    if suffix not in AUDIO_SUFFIXES:
+        raise ValueError(f"unsupported audio type {suffix}")
+    with tempfile.NamedTemporaryFile(suffix=suffix) as tmp:
+        tmp.write(data)
+        tmp.flush()
+        return transcribe(tmp.name, language)
 
 
 if __name__ == "__main__":

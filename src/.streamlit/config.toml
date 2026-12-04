@@ -10,6 +10,8 @@ base = "light"
 headless = true
 address = "127.0.0.1"
 port = 8501
+# Audio uploads only (a spoken question is well below 1 MB); same bound as speech.stt.MAX_AUDIO_BYTES.
+maxUploadSize = 10
 
 [browser]
 gatherUsageStats = false
