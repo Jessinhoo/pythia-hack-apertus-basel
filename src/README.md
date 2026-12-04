@@ -30,6 +30,10 @@ cp .env.example .env   # then fill in your values
 
 Without a model in `.env`, the demo uses the offline mock backend (tag "Mock"); `LLM_MODE=mock` forces it. Without a browser: `.venv/bin/python -m app.demo "your question"`.
 
+### Chat widget (JE3, mock)
+
+`./src/scripts/run_demo.sh --widget` serves the chat widget in a customer-portal look at http://127.0.0.1:8000 (port: `WIDGET_PORT`). It runs without a model: push-to-talk, chat, bill upload (PDF), cost bar and handover card answer from `widget/mock.py` (real routing and calculator, mocked speech-to-text, bill reading and contacts). The microphone works on `localhost` or over HTTPS only. API: [`docs/schnittstellen.md`](../docs/schnittstellen.md), section 6; decision: ADR 0008.
+
 ### Apertus locally on a Mac (MLX)
 
 Runs the 8B model on Apple Silicon behind an OpenAI-compatible server (`mlx_lm.server`). One-time setup, in a separate venv (not the demo's `.venv`):
@@ -83,6 +87,7 @@ Run the tests (offline): `.venv/bin/python -m unittest -v`
 
 ```
 app/        Streamlit frontend (streamlit_app.py), design tokens (tokens.css, theme.css), CLI demo (demo.py)
+widget/     Chat widget (static/ HTML, CSS, JS), JSON server (server.py, standard library), mock backend (mock.py)
 core/       Agent pipeline, verifier, schemas, model adapter (model.py is the only place that calls a model)
 tools/      Tools the model can call
 knowledge/  Retrieval (RAG): store.search(query, k) is the entry point; ingest.py builds the vector index

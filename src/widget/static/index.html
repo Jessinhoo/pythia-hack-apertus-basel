@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Pythia · Franchise-Lotse (Prototyp)</title>
+  <link rel="stylesheet" href="/static/tokens.css">
+  <link rel="stylesheet" href="/static/widget.css">
+  <script src="/static/widget.js" defer></script>
+</head>
+<body>
+  <!-- Portal shell in the look of a customer portal. Generic: no CSS logo, no real data. -->
+  <header class="portal-top">
+    <div class="portal-top__inner">
+      <span class="portal-brand">Kundenportal <span class="portal-brand__tag">Prototyp</span></span>
+      <nav class="portal-nav" aria-label="Portal">
+        <a href="#" aria-current="page">Übersicht</a>
+        <a href="#">Leistungen</a>
+        <a href="#">Dokumente</a>
+        <a href="#">Versicherung</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="portal-main" id="main">
+    <section class="portal-hero">
+      <p class="portal-eyebrow">Beispielkonto · synthetische Daten</p>
+      <h1>Guten Abend, Lea</h1>
+      <p class="portal-lead">Sie haben eine neue Leistungsabrechnung. Fragen dazu? Pythia erklärt Franchise und Selbstbehalt und rechnet mit Ihnen nach.</p>
+    </section>
+
+    <section class="portal-cards" aria-label="Ihre Kostenbeteiligung 2026 (Beispiel)">
+      <article class="portal-card">
+        <h2>Franchise 2026</h2>
+        <p class="portal-card__value">CHF 1'200 <span>von CHF 2'500</span></p>
+        <div class="meter" role="img" aria-label="Franchise zu 48 Prozent ausgeschöpft"><span style="width:48%"></span></div>
+      </article>
+      <article class="portal-card">
+        <h2>Selbstbehalt 2026</h2>
+        <p class="portal-card__value">CHF 0 <span>von max. CHF 700</span></p>
+        <div class="meter" role="img" aria-label="Selbstbehalt zu 0 Prozent ausgeschöpft"><span style="width:0%"></span></div>
+      </article>
+      <article class="portal-card">
+        <h2>Neue Abrechnung</h2>
+        <p class="portal-card__value">CHF 1'200 <span>15.11.2026</span></p>
+        <button class="btn btn--secondary" type="button" data-open-widget>Mit Pythia ansehen</button>
+      </article>
+    </section>
+  </main>
+
+  <footer class="portal-footer">
+    <p>Team Pythia · Hack Apertus Basel 2026 · Prototyp, kein offizielles Angebot der CSS · Built on Apertus</p>
+  </footer>
+
+  <!-- Chat widget -->
+  <button class="launcher" type="button" aria-controls="pythia" aria-expanded="true" hidden>
+    <span class="icon icon--chat" aria-hidden="true"></span> Fragen Sie Pythia
+  </button>
+
+  <section class="widget" id="pythia" role="dialog" aria-modal="false" aria-labelledby="pythia-title">
+    <header class="widget__head">
+      <div>
+        <h2 id="pythia-title">Pythia</h2>
+        <p>Franchise-Lotse · KI-Assistent</p>
+      </div>
+      <span class="tag tag--light" id="backend-tag">Mock</span>
+      <button class="icon-btn" type="button" data-action="reset" aria-label="Neues Gespräch" title="Neues Gespräch">
+        <span class="icon icon--reset" aria-hidden="true"></span>
+      </button>
+      <button class="icon-btn" type="button" data-action="close" aria-label="Chat schliessen" title="Schliessen">
+        <span class="icon icon--close" aria-hidden="true"></span>
+      </button>
+    </header>
+
+    <div class="widget__log" id="log" role="log" aria-live="polite" aria-relevant="additions"></div>
+
+    <div class="widget__chips" id="chips" aria-label="Vorschläge"></div>
+
+    <div class="widget__status" id="status" role="status" aria-live="polite"></div>
+
+    <form class="composer" id="composer" autocomplete="off">
+      <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+      <button class="icon-btn icon-btn--plain" type="button" data-action="upload"
+              aria-label="Abrechnung hochladen (PDF)" title="Abrechnung hochladen (PDF)">
+        <span class="icon icon--clip" aria-hidden="true"></span>
+      </button>
+      <label class="sr-only" for="text">Ihre Frage</label>
+      <textarea id="text" rows="1" maxlength="2000" placeholder="Frage schreiben …"></textarea>
+      <button class="icon-btn icon-btn--primary" type="submit" aria-label="Senden" title="Senden">
+        <span class="icon icon--send" aria-hidden="true"></span>
+      </button>
+    </form>
+
+    <div class="ptt">
+      <button class="ptt__btn" type="button" id="ptt" aria-describedby="ptt-hint">
+        <span class="icon icon--mic" aria-hidden="true"></span>
+        <span class="ptt__label">Gedrückt halten und sprechen</span>
+      </button>
+      <p class="ptt__hint" id="ptt-hint">Pythia speichert kein Audio und keinen Gesprächsverlauf.</p>
+    </div>
+  </section>
+</body>
+</html>
