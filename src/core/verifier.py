@@ -6,7 +6,8 @@ Rules (kept deliberately simple and explainable):
 - Every citation must point to a chunk that a tool actually returned in this run.
 - Every quote must appear verbatim in that chunk (whitespace and case normalised).
 - Every CHF amount in an `answered` text must appear in one of the cited chunks
-  (no invented numbers; amounts come from sources or the calculator).
+  or in the user's question (no invented numbers; amounts come from sources,
+  the calculator or the user).
 
 Any failure downgrades the result to `needs_review`; the answer is kept so a
 human can look at it, but it is never presented as verified.
@@ -57,8 +58,12 @@ class Verification:
         return {"passed": self.passed, "checked": self.checked, "failures": self.failures}
 
 
-def verify(answer: Answer, sources: dict[str, str]) -> Verification:
-    """Check citations of `answer` against the chunks retrieved in this run."""
+def verify(answer: Answer, sources: dict[str, str], question: str = "") -> Verification:
+    """Check citations of `answer` against the chunks retrieved in this run.
+
+    Amounts the user stated in `question` (e.g. "a bill of 200 francs") count as
+    known: repeating them is not inventing a number.
+    """
     failures: list[str] = []
 
     if answer.status == "answered" and not answer.citations:
@@ -77,7 +82,7 @@ def verify(answer: Answer, sources: dict[str, str]) -> Verification:
 
     if answer.status == "answered":
         cited = " ".join(sources.get(c.source, "") for c in answer.citations)
-        for amount in sorted(amounts(answer.answer) - numbers(cited)):
+        for amount in sorted(amounts(answer.answer) - numbers(cited) - numbers(question)):
             failures.append(f"amount CHF {amount:g} not found in cited sources")
 
     return Verification(passed=not failures, checked=len(answer.citations), failures=failures)

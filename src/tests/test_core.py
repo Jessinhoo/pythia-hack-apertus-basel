@@ -16,6 +16,7 @@ from core.schemas import Answer, Citation, SchemaError, answer_from_dict  # noqa
 from core.verifier import verify  # noqa: E402
 from knowledge import store  # noqa: E402
 from tools import registry  # noqa: E402
+from tools.calculator import cost_share  # noqa: E402
 
 
 class JsonOutTest(unittest.TestCase):
@@ -173,6 +174,68 @@ class PipelineGuardTest(unittest.TestCase):
             result = self._run_with([call, _final(quote, source["id"])])
         self.assertEqual(result["meta"]["steps"][0]["tool"], "search_knowledge")
         self.assertEqual(result["status"], "answered", result)
+
+    def test_prefetch_lets_answer_without_tool_call_pass(self):
+        # Seen with hosted Apertus 70B: final answer at once, no search_knowledge call.
+        quote = "Nach der Franchise bezahlen versicherte Personen einen Selbstbehalt von 10 Prozent der weiteren Kosten."
+        seen = []
+
+        def reply(messages, **_):
+            seen.append(messages[0]["content"])
+            return _final(quote, store.search("Selbstbehalt", 1)[0]["id"])
+
+        with mock.patch("core.model.chat", side_effect=reply):
+            result = pipeline.run("Selbstbehalt?")
+        self.assertEqual(result["status"], "answered", result)
+        self.assertEqual(result["meta"]["steps"][0]["step"], "prefetch")
+        self.assertIn("KNOWLEDGE", seen[0])
+
+    def test_amount_from_question_is_not_invented(self):
+        quote = "Nach der Franchise bezahlen versicherte Personen einen Selbstbehalt von 10 Prozent der weiteren Kosten."
+        source = store.search("Selbstbehalt", 1)[0]["id"]
+        answer = Answer(status="answered", answer="Für Ihre Rechnung von CHF 200 gilt: zuerst die Franchise.",
+                        citations=[Citation(source=source, quote=quote)], language="de")
+        sources = {source: store.search("Selbstbehalt", 1)[0]["text"]}
+        self.assertFalse(verify(answer, sources).passed)
+        self.assertTrue(verify(answer, sources, "Ich habe eine Rechnung von 200 Franken.").passed)
+
+    def test_self_computed_amounts_get_one_calculator_nudge(self):
+        question = "Ich habe eine Rechnung über 1000 Franken und eine Franchise von 300. Wie viel zahle ich?"
+        own = {"role": "assistant", "content": json.dumps({
+            "action": "final", "status": "answered", "answer": "Sie zahlen CHF 370.",
+            "citations": [], "language": "de"})}
+        calc = {"role": "assistant", "content": None, "tool_calls": [{"id": "c2", "type": "function", "function": {
+            "name": "calculate_cost_share", "arguments": '{"costs": 1000, "franchise": 300}'}}]}
+        explanation = cost_share(1000, 300)["explanation"]
+        final = {"role": "assistant", "content": json.dumps({
+            "action": "final", "status": "answered", "answer": explanation,
+            "citations": [{"source": "calc#1000-300-0-0", "quote": explanation}], "language": "de"})}
+        with mock.patch("core.model.chat", side_effect=[own, calc, final]):
+            result = pipeline.run(question)
+        self.assertEqual(result["status"], "answered", result)
+        self.assertTrue(any(s.get("calc_nudge") for s in result["meta"]["steps"]))
+
+    def test_invented_source_id_still_needs_review(self):
+        quote = "Nach der Franchise bezahlen versicherte Personen einen Selbstbehalt von 10 Prozent der weiteren Kosten."
+        with mock.patch("core.model.chat", side_effect=[_final(quote, "general_kvg_info")]):
+            result = pipeline.run("Selbstbehalt?")
+        self.assertEqual(result["status"], "needs_review")
+
+    def test_invented_calculator_input_asks_back(self):
+        # Seen with hosted Apertus 70B: no bill amount given, model assumed CHF 10'000.
+        question = "Ich habe mein Bein gebrochen, meine Franchise liegt bei 500 CHF"
+        calc = {"role": "assistant", "content": None, "tool_calls": [{"id": "c3", "type": "function", "function": {
+            "name": "calculate_cost_share", "arguments": '{"costs": 10000, "franchise": 500}'}}]}
+        with mock.patch("core.model.chat", side_effect=[calc]):
+            result = pipeline.run(question)
+        self.assertEqual(result["status"], "clarify", result)
+        self.assertIn("Rechnungsbetrag", result["answer"])
+        self.assertNotIn("10", result["answer"])
+        self.assertTrue(any(s.get("blocked") == ["costs"] for s in result["meta"]["steps"]))
+
+    def test_stated_calculator_input_runs(self):
+        question = "Rechnung 1'200 Franken, Franchise 500. Wie viel zahle ich?"
+        self.assertEqual(pipeline._invented_inputs("calculate_cost_share", {"costs": 1200, "franchise": 500}, question), [])
 
     def test_backend_exception_is_error_not_crash(self):
         with mock.patch("core.model.chat", side_effect=ConnectionError("endpoint down")):

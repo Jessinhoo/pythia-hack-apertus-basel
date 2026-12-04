@@ -54,8 +54,10 @@ class AuditLogTest(unittest.TestCase):
         self.assertEqual(len(records), 2)
         for record in records:
             self.assertEqual(set(record), AUDIT_KEYS)
-        self.assertEqual(records[0]["steps"], [{"tool": "search_knowledge", "ok": True}])
-        self.assertEqual(records[1]["sources"], ["calc"])  # calc ids carry the amounts
+        # Prefetch search in code, then the (mock) model's own search.
+        self.assertEqual(records[0]["steps"], [{"tool": "search_knowledge", "ok": True}] * 2)
+        self.assertIn("calc", records[1]["sources"])
+        self.assertFalse([s for s in records[1]["sources"] if s.startswith("calc#")])  # calc ids carry the amounts
         self.assertIsInstance(records[0]["verification"]["failures"], int)
 
     def test_pii_question_not_logged(self):

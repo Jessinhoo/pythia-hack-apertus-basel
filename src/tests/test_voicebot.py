@@ -36,6 +36,11 @@ class CalculatorTest(unittest.TestCase):
         self.assertEqual(cost_share(1000, 300, franchise_used=300)["customer_total"], 100)
         self.assertEqual(cost_share(10000, 0, person="child")["selbstbehalt_part"], 350)
 
+    def test_explanation_names_amount_above_franchise(self):
+        # An answer may say "von den verbleibenden 700 CHF"; the verifier needs 700 in the source.
+        self.assertIn("10 % von CHF 700)", cost_share(1000, 300)["explanation"])
+        self.assertIn("begrenzt auf CHF 700", cost_share(20000, 300)["explanation"])
+
     def test_rounding_to_5_rappen(self):
         self.assertEqual(cost_share(300.33, 300)["selbstbehalt_part"], 0.05)
 
@@ -78,7 +83,9 @@ class RoutingTest(unittest.TestCase):
         self.assertEqual(result["status"], "answered", result)
         self.assertEqual(result["intent"], "calculate")
         self.assertIn("370", result["answer"])
-        self.assertEqual(result["meta"]["steps"][0]["tool"], "calculate_cost_share")
+        steps = result["meta"]["steps"]
+        self.assertEqual((steps[0]["step"], steps[0]["tool"]), ("prefetch", "search_knowledge"))
+        self.assertEqual(steps[1]["tool"], "calculate_cost_share")
 
     def test_missing_franchise_asks_back(self):
         result = pipeline.run("Ich habe eine Rechnung über 800 Franken. Wie viel muss ich bezahlen?")
