@@ -190,6 +190,13 @@ class PipelineGuardTest(unittest.TestCase):
         self.assertEqual(result["meta"]["steps"][0]["step"], "prefetch")
         self.assertIn("KNOWLEDGE", seen[0])
 
+    def test_italian_amount_is_checked(self):
+        quote = "Nach der Franchise bezahlen versicherte Personen einen Selbstbehalt von 10 Prozent der weiteren Kosten."
+        source = store.search("Selbstbehalt", 1)[0]
+        answer = Answer(status="answered", answer="Il tuo contributo è quindi 430 franchi.",
+                        citations=[Citation(source=source["id"], quote=quote)], language="it")
+        self.assertFalse(verify(answer, {source["id"]: source["text"]}).passed)
+
     def test_amount_from_question_is_not_invented(self):
         quote = "Nach der Franchise bezahlen versicherte Personen einen Selbstbehalt von 10 Prozent der weiteren Kosten."
         source = store.search("Selbstbehalt", 1)[0]["id"]
@@ -269,6 +276,8 @@ class PipelineGuardTest(unittest.TestCase):
             "Ich habe eine Rechnung über 1000 Franken. Wie viel muss ich zahlen?": "de",
             "Franchise 500": "de",
             "Was kostet eine Brille?": "de",
+            "Quanto devo pagare per la fattura?": "it",
+            "Vorrei parlare con una persona.": "it",
         }.items():
             with self.subTest(text=text):
                 self.assertEqual(intents.language(text), expected)

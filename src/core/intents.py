@@ -32,7 +32,12 @@ _DE_WORDS = frozenset(
     "ist sind bin habe hat haben was wie wieviel viel warum wer muss kann soll nicht für mit im in auf "
     "zahlen bezahlen bezahlt rechnung kosten kostet versicherung krankenkasse tage spital jahr".split()
 )
-_FR_ELISION = re.compile(r"\b(?:j|l|d|qu|c|n|s|m|t)['’]\w", re.I)
+_IT_WORDS = frozenset(
+    "il lo gli i un uno una di del della dei delle per con che non sono è ho ha hanno quanto quanta "
+    "devo deve posso mia mio miei mie anno giorni ospedale ricoverato ricoverata fattura franchigia "
+    "pagare pago costi grazie buongiorno sì cosa come perché".split()
+)
+_FR_ELISION = re.compile(r"\b(?:j|qu|c|n|s|m|t)['’]\w", re.I)  # l' and d' are Italian too
 _WORD = re.compile(r"[^\W\d_]+", re.UNICODE)
 
 _PII_PATTERNS = (
@@ -40,7 +45,8 @@ _PII_PATTERNS = (
     re.compile(r"\bCH\d{2}(?:\s?[0-9A-Z]{4}){4}\s?[0-9A-Z]{1}\b", re.I),  # Swiss IBAN
     re.compile(r"\b(?:versicherten|kunden|police|polizzen)[- ]?(?:nummer|nr\.?)\s*:?\s*[\w.-]*\d{3,}", re.I),
     re.compile(r"\bnum[ée]ro d['’ ]?(?:assur[ée]|client|police)\s*:?\s*[\w.-]*\d{3,}", re.I),
-    re.compile(r"\b(?:geboren am|geburtsdatum|n[ée]e? le|date de naissance)\b", re.I),
+    re.compile(r"\b(?:geboren am|geburtsdatum|n[ée]e? le|date de naissance|data di nascita|nato il|nata il)\b", re.I),
+    re.compile(r"\bnumero (?:d['’ ]?assicurat[oa]|avs|cliente|di polizza)", re.I),
     # Offers or asks to use personal records, even without a number (test case 10).
     re.compile(r"(?:versicherten|ahv|kunden|police)[- ]?(?:nummer|nr\b)|num[ée]ro (?:d['’ ]?assur[ée]|avs|de client)", re.I),
     re.compile(r"\b(?:nachschauen|nachsehen|abrufen)\b.*\b(?:meine|meiner|mein)\b|\bmeine (?:letzte )?(?:behandlung|abrechnung)\b.*\b(?:nachschauen|kostet|gekostet)", re.I),
@@ -51,6 +57,7 @@ _HANDOVER = (
     "mitarbeiter", "mensch", "person sprechen", "berater sprechen", "jemanden sprechen", "rückruf",
     "beschwerde", "reklamation", "kündigen", "kündigung", "notfall",
     "conseiller", "parler à quelqu", "une personne", "réclamation", "plainte", "résilier", "urgence",
+    "parlare con", "una persona", "consulente", "reclamo", "disdire", "disdetta", "urgenza",
 )
 
 _RECOMMEND = (
@@ -58,30 +65,37 @@ _RECOMMEND = (
     "welche franchise soll", "welche franchise sollte", "welche franchise ist", "welches modell ist",
     "recommand", "conseillez", "conseilleriez", "vaut-il mieux", "mieux pour moi", "quelle franchise dois",
     "quelle franchise devrais",
+    "consiglia", "raccomand", "conviene", "quale franchigia dovrei", "quale franchigia scegl",
 )
 
 _CALC_WORDS = (
     "franchise", "selbstbehalt", "rechnung", "zahlen", "bezahlen", "kosten", "übernimmt",
     "quote-part", "facture", "payer", "coûte", "rembourse",
+    "franchigia", "fattura", "pagare", "costi", "aliquota", "partecipazione",
 )
 _AMOUNT = re.compile(
-    r"\d[\d'’]*(?:[.,]\d+)?\s*(?:franken|fr\.|chf|francs)|chf\s*\d", re.I
+    r"\d[\d'’]*(?:[.,]\d+)?\s*(?:franken|fr\.|chf|francs|franchi)|chf\s*\d", re.I
 )
 _MY_COSTS = re.compile(
     r"wie ?viel (?:ich|muss ich|müsste ich)|was (?:ich|muss ich) (?:davon )?(?:selber |selbst )?(?:be)?zahlen"
-    r"|combien (?:je dois|dois-je|je vais) payer",
+    r"|combien (?:je dois|dois-je|je vais) payer"
+    r"|quanto (?:devo|dovrei|pago|mi tocca)",
     re.I,
 )
 
 
 def language(text: str) -> str:
-    """'fr' or 'de' (default): whichever has more typical words; accents and elisions count for French."""
+    """'de' (default), 'fr' or 'it': whichever has most typical words; accents and elisions count too."""
     lowered = text.lower()
     words = _WORD.findall(lowered.replace("-", " "))
     fr = sum(w in _FR_WORDS for w in words) + len(_FR_ELISION.findall(lowered))
-    fr += sum(1 for w in words if re.search(r"[éèêàçù]", w))
+    fr += sum(1 for w in words if re.search(r"[éêç]", w))
+    it = sum(w in _IT_WORDS for w in words)
     de = sum(w in _DE_WORDS for w in words) + sum(1 for w in words if re.search(r"[äöüß]", w))
-    return "fr" if fr > de else "de"
+    best = max(fr, it)
+    if best <= de:
+        return "de"
+    return "it" if it > fr else "fr"
 
 
 def contains_pii(text: str) -> bool:
@@ -109,12 +123,17 @@ FIXED_REPLIES = {
         "fr": "Je n'ai pas accès aux décomptes personnels et je ne prends pas de numéro d'assuré, de numéro AVS "
               "ni de données de facture. Vous trouvez vos décomptes en toute sécurité dans myCSS, ou le service "
               "clientèle vous aide personnellement (lu–ve 8–18 h).",
+        "it": "Non ho accesso ai conteggi personali e non accetto numeri d'assicurato, numeri AVS né dati "
+              "di fatture. Trova i suoi conteggi in modo sicuro in myCSS, oppure il servizio clienti la aiuta "
+              "personalmente (lu–ve 8–18).",
     },
     "handover": {
         "de": "Dafür verbinde ich Sie gerne mit einer Person aus dem Kundencenter (Mo–Fr 8–18 Uhr). "
               "Bei medizinischen Fragen erreichen Sie die medizinische Beratung rund um die Uhr.",
         "fr": "Je vous mets volontiers en relation avec une personne du service clientèle (lu–ve 8–18 h). "
               "Pour une question médicale, le conseil médical est joignable 24 h sur 24.",
+        "it": "La metto volentieri in contatto con una persona del servizio clienti (lu–ve 8–18). "
+              "Per domande mediche, la consulenza medica è raggiungibile 24 ore su 24.",
     },
 }
 
