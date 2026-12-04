@@ -143,6 +143,19 @@ class DialogTest(unittest.TestCase):
         self.assertIn("Sie bezahlen CHF 2295, die Versicherung CHF 9705", result["answer"])
         self.assertTrue(result["verification"]["passed"])
 
+    def test_italian_hospital_case(self):
+        # Tim's browser test 04.12.: the pipeline answered CHF 430 (only the Selbstbehalt) as verified.
+        text = ("Sono stato ricoverato in ospedale per quattro giorni. La fattura ammonta a 5'800 franchi "
+                "e la mia franchigia è di 1'500 franchi. Quanto devo pagare?")
+        first = dialog.turn("s-it", text)
+        self.assertEqual((first["language"], first["slots"]["hospital_days"]), ("it", 4))
+        self.assertTrue(first["answer"].endswith("è corretto?"))
+        result = dialog.turn("s-it", "Sì")
+        self.assertEqual((result["status"], result["language"]), ("answered", "it"), result)
+        self.assertIn("Lei paga CHF 1990", result["answer"])
+        self.assertIn("l'assicurazione CHF 3810", result["answer"])
+        self.assertTrue(result["verification"]["passed"])
+
     def test_invalid_franchise_is_asked_again(self):
         result = dialog.turn("s-bad", "Rechnung 1000 Franken und Franchise 400, wie viel muss ich zahlen?")
         self.assertEqual(result["status"], "clarify")

@@ -29,7 +29,7 @@ def _normalise(text: str) -> str:
 
 
 _AMOUNT = re.compile(
-    r"(?:CHF|Fr\.)\s*(\d[\d'’]*(?:[.,]\d{1,2})?)|(\d[\d'’]*(?:[.,]\d{1,2})?)\s*(?:CHF|Franken|francs|Fr\.)",
+    r"(?:CHF|Fr\.)\s*(\d[\d'’]*(?:[.,]\d{1,2})?)|(\d[\d'’]*(?:[.,]\d{1,2})?)\s*(?:CHF|Franken|francs|franchi|Fr\.)",
     re.I,
 )
 _NUMBER = re.compile(r"\d[\d'’]*(?:[.,]\d{1,2})?")

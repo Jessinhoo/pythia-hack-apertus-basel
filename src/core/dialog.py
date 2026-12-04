@@ -49,30 +49,32 @@ MAX_SESSIONS = 1000
 _NUM = r"(\d[\d'’]*(?:[.,]\d+)?)"
 _NUMBER = re.compile(_NUM + r"(?!\s*%|[\d'’])")
 _USED = re.compile(
-    r"(?:bereits|schon|déjà)\D{0,40}?" + _NUM + r"(?:\.[–-])?\s*(?:franken|chf|fr\.?|francs)?\s*"
+    r"(?:bereits|schon|déjà|già)\D{0,40}?" + _NUM + r"(?:\.[–-])?\s*(?:franken|chf|fr\.?|francs|franchi)?\s*"
     r"(?:\w+\s+){0,3}?(?:bezahlt|gezahlt|angerechnet|ausgeschöpft|aufgebraucht|verbraucht|payé|pay[ée]s|"
-    r"comptabilisé|épuisé)",
+    r"comptabilisé|épuisé|pagat[oi]|versat[oi]|esaurit[oa]|raggiunt[oa])",
     re.I,
 )
-_FRANCHISE = re.compile(r"franchise\D{0,25}?" + _NUM, re.I)
-_COSTS = re.compile(r"(?:rechnung|facture|kosten|betrag|montant|frais)\D{0,25}?" + _NUM, re.I)
-_CURRENCY = re.compile(_NUM + r"\s*(?:franken|chf|fr\b|fr\.|francs|\.-)", re.I)
+_FRANCHISE = re.compile(r"franch(?:ise|igia)\D{0,25}?" + _NUM, re.I)
+_COSTS = re.compile(r"(?:rechnung|facture|kosten|betrag|montant|frais|fattura|importo|costi)\D{0,25}?" + _NUM, re.I)
+_CURRENCY = re.compile(_NUM + r"\s*(?:franken|chf|fr\b|fr\.|francs|franchi|\.-)", re.I)
 _DAY_WORDS = {"ein": 1, "zwei": 2, "drei": 3, "vier": 4, "fünf": 5, "sechs": 6, "sieben": 7, "acht": 8,
               "neun": 9, "zehn": 10, "un": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6,
-              "sept": 7, "huit": 8, "neuf": 9, "dix": 10}
-_HOSPITAL = re.compile(r"(spital|stationär|hôpital|hospitali)", re.I)
+              "sept": 7, "huit": 8, "neuf": 9, "dix": 10, "uno": 1, "due": 2, "tre": 3, "quattro": 4,
+              "cinque": 5, "sette": 7, "otto": 8, "nove": 9, "dieci": 10}
+_HOSPITAL = re.compile(r"(spital|stationär|hôpital|hospitali|ospedal|ricover)", re.I)
 _DAYS = re.compile(
-    r"\b(\d{1,3}|" + "|".join(_DAY_WORDS) + r")(?:\s*-?\s*tägig\w*|\s+(?:tage?n?|jours?|nuits?|nächte)\b)", re.I)
-_CHILD = re.compile(r"\b(kind|kinder|kindes|tochter|sohn|enfant|enfants|fille|fils)\b", re.I)
-_ADULT = re.compile(r"\b(erwachsen\w*|adulte?s?)\b", re.I)
-_NO = re.compile(r"^\W*(nein|nö|stimmt nicht|falsch|nicht richtig|non|pas correct|faux)\b", re.I)
-_YES = re.compile(r"^\W*(ja|jawohl|genau|stimmt|richtig|korrekt|passt|oui|exact|exactement|c['’]est ça|d['’]accord)\b", re.I)
+    r"\b(\d{1,3}|" + "|".join(_DAY_WORDS) + r")(?:\s*-?\s*tägig\w*|\s+(?:tage?n?|jours?|nuits?|nächte|giorni|giorno|notti)\b)", re.I)
+_CHILD = re.compile(r"\b(kind|kinder|kindes|tochter|sohn|enfant|enfants|fille|fils|bambin[oa]|figli[oa])\b", re.I)
+_ADULT = re.compile(r"\b(erwachsen\w*|adulte?s?|adult[oa])\b", re.I)
+_NO = re.compile(r"^\W*(nein|nö|stimmt nicht|falsch|nicht richtig|non|pas correct|faux|no|sbagliato)\b", re.I)
+_YES = re.compile(r"^\W*(ja|jawohl|genau|stimmt|richtig|korrekt|passt|oui|exact|exactement|c['’]est ça|d['’]accord"
+                  r"|sì|si|esatto|giusto|corretto|va bene)\b", re.I)
 _COST_QUESTION = re.compile(
     r"(wie ?viel|was muss ich|was zahle ich|was bezahle ich|selber zahlen|selbst zahlen|combien|que dois-je payer|"
-    r"ce que je dois payer)",
+    r"ce que je dois payer|quanto devo|quanto pago|quanto dovrei)",
     re.I,
 )
-_COST_TOPIC = re.compile(r"(rechnung|zahlen|bezahlen|kosten|facture|payer|frais)", re.I)
+_COST_TOPIC = re.compile(r"(rechnung|zahlen|bezahlen|kosten|facture|payer|frais|fattura|pagare|costi)", re.I)
 
 TEXT = {
     "de": {
@@ -112,6 +114,25 @@ TEXT = {
         "result": "Vous payez CHF {customer} (franchise CHF {franchise_part} + quote-part CHF {selbstbehalt_part}"
                   "{hospital_fr}), "
                   "l'assurance CHF {insurer}.",
+    },
+    "it": {
+        "ask_costs": "A quanto ammonta la fattura in franchi?",
+        "ask_franchise": "Quale franchigia ha scelto?",
+        "understood": "D'accordo: {facts}. ",
+        "confirm": "Ho capito: {facts} – è corretto?",
+        "which": "Quale valore devo correggere: la franchigia o l'importo della fattura?",
+        "bad_franchise": "Una franchigia di CHF {v} non esiste per {who} (possibile: {allowed}). Quale franchigia ha?",
+        "facts_franchise": "franchigia CHF {v}",
+        "facts_costs": "fattura CHF {v}",
+        "facts_used_none": "quest'anno ancora nulla pagato della franchigia",
+        "facts_used": "quest'anno già CHF {v} di franchigia pagati",
+        "facts_sb_used": "già CHF {v} di aliquota percentuale pagati",
+        "facts_hospital": "{v} giorni in ospedale",
+        "adult": "gli adulti",
+        "child": "i bambini",
+        "facts_child": "bambino",
+        "result": "Lei paga CHF {customer} (franchigia CHF {franchise_part} + aliquota percentuale CHF "
+                  "{selbstbehalt_part}{hospital_it}), l'assicurazione CHF {insurer}.",
     },
 }
 
@@ -210,7 +231,7 @@ def turn(session_id: str | None, text: str, *, small: bool = False) -> dict[str,
         return _with_session(pipeline.run(text, small=small), session)
 
     language = intents.language(text)
-    if "language" not in session.slots or language == "fr":
+    if "language" not in session.slots or language != "de":  # short replies ("500", "ja") keep FR/IT
         session.slots["language"] = language
     language = session.slots["language"]
 
@@ -314,6 +335,8 @@ def result_text(calc: dict[str, Any], language: str) -> str:
         customer=_fmt(calc["customer_total"]), insurer=_fmt(calc["insurer_total"]), explanation=calc["explanation"],
         franchise_part=_fmt(calc["franchise_part"]), selbstbehalt_part=_fmt(calc["selbstbehalt_part"]),
         hospital_fr=(f" + contribution hospitalière CHF {_fmt(calc['spitalbeitrag_part'])}"
+                     if calc["spitalbeitrag_part"] else ""),
+        hospital_it=(f" + contributo ai costi ospedalieri CHF {_fmt(calc['spitalbeitrag_part'])}"
                      if calc["spitalbeitrag_part"] else ""))
 
 
