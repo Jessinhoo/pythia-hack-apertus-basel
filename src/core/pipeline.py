@@ -406,6 +406,8 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
     language = intents.language(question)
     if intent in intents.FIXED_REPLIES:
         return _fixed(question, intent, language, run_id, started, small)
+    if intent == "no_recommendation" and not _is_cost_question(question):
+        return _advice(question, language, run_id, started, small)
 
     mode = tool_mode()
     native = mode == "native"
@@ -607,6 +609,39 @@ def _fixed(question: str, intent: str, language: str, run_id: str, started: floa
         },
     }
     _audit(audit_record(output))
+    return output
+
+
+def _is_cost_question(question: str) -> bool:
+    from core import dialog  # local import: dialog imports pipeline
+
+    return dialog.is_cost_question(question)
+
+
+def _advice(question: str, language: str, run_id: str, started: float, small: bool) -> dict[str, Any]:
+    """"Which Franchise should I take?": fixed facts, priminfo.admin.ch and CSS advice, no model (core/advice.py)."""
+    from core import advice
+
+    answer, sources = advice.answer(language)
+    check = verify(answer, sources, question)
+    if not check.passed:
+        answer.status = "needs_review"
+    answer.intent, answer.language = "no_recommendation", language
+    output = {
+        **answer.to_dict(),
+        "verification": check.to_dict(),
+        "handover": None,
+        "meta": {
+            "run_id": run_id,
+            "backend": model.mode(),
+            "model": "none (rule)",
+            "answer_source": "code",
+            "tool_mode": tool_mode(),
+            "steps": [{"step": "code", "tool": "advice_template", "ok": True}],
+            "latency_ms": round((time.perf_counter() - started) * 1000),
+        },
+    }
+    _audit(audit_record(output, sources))
     return output
 
 
