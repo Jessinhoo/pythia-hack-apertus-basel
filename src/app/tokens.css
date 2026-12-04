@@ -1,53 +1,47 @@
-/* Team Pythia · Built on Apertus · Student project
-   Design tokens v1 (2026-11-23). Owner: Tim. Approval: Jack.
-   Sources: FHNW design system (gray/yellow/signal scales, Inter),
-   hackapertus.ch (measured Swiss red #E50611). Not an official FHNW or Hack Apertus asset. */
+/* Team Pythia · prototype for the CSS challenge (Hack Apertus Basel 2026)
+   Design tokens v2 (2026-12-04), styled after the public css.ch website.
+   Values measured on css.ch/de/privatkunden.html (computed styles, 04.12.2026):
+   text and primary #00327D, secondary text #4D70A4, brand gradient #00327D -> #0078BB -> #00A4E0,
+   sand surfaces #F7F7F4 / #F2F2ED, lines #D6D6D6, pill buttons (radius 32px, 12px caps),
+   cards radius 8px with a layered soft shadow, inputs radius 2px, font MuseoSans 300/500/700.
+   MuseoSans is a licensed font and is not bundled: it is used if installed, otherwise Mulish
+   (open font, Google Fonts, closest free match in shape and weights), then Helvetica/Arial.
+   Not an official CSS asset, no CSS logo. */
 
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&family=JetBrains+Mono:wght@400;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Mulish:wght@300;500;700&display=swap");
 
 :root {
-  /* Brand colors */
-  --py-navy-900: #14233F;   /* dark surfaces, primary text on light */
-  --py-navy-700: #1F395F;   /* secondary dark surface, sheet headers */
-  --py-yellow-500: #FDE52E; /* accent line, highlights, primary button on navy. Never text on white */
-  --py-yellow-800: #716800; /* yellowish text on white (5.7:1) */
-  --py-red-signal: #E50611; /* signal only, < 5 % of area. Never text on navy */
+  /* Colors */
+  --py-blue-900: #00327D;   /* primary: text, headings, primary button, footer */
+  --py-blue-700: #0078BB;   /* hover, links on sand */
+  --py-cyan-500: #00A4E0;   /* accent line, gradient end. Not for small text on white (2.9:1) */
+  --py-blue-text-2: #4D70A4; /* secondary text (5.3:1 on white) */
+  --py-gradient: linear-gradient(to right bottom, #00327D 20%, #0078BB 70%, #00A4E0 100%);
 
-  /* Neutrals (FHNW gray scale) */
+  /* Neutrals */
   --py-white: #FFFFFF;
-  --py-gray-100: #F2F2F2;
-  --py-gray-200: #E1E1E1;   /* borders, chart grid */
-  --py-gray-300: #BCBCBC;   /* de-emphasized chart series */
-  --py-gray-600: #535353;   /* secondary text (7.7:1 on white) */
+  --py-sand-100: #F7F7F4;   /* quiet surfaces (sources) */
+  --py-sand-200: #F2F2ED;   /* hover on secondary */
+  --py-gray-200: #D6D6D6;   /* lines, input border */
+  --py-gray-600: #4D70A4;   /* alias: secondary text */
 
-  /* States (FHNW signal colors). Always pair with an icon or label */
-  --py-info: #0E5399;        --py-info-surface: #E0F0FC;
-  --py-success: #3D8720;     --py-success-surface: #EBF9E8;
-  --py-warning: #A3833C;     --py-warning-surface: #FCF2E3;  /* not as text, 3.6:1 */
+  /* States: always paired with an icon or label */
+  --py-warning: #A3833C;     --py-warning-surface: #FCF2E3;
   --py-error: #991915;       --py-error-surface: #FFE5E6;
-
-  /* Charts, in this order */
-  --py-chart-1: var(--py-navy-900);
-  --py-chart-2: var(--py-yellow-500);  /* with navy outline on white */
-  --py-chart-3: var(--py-red-signal);
-  --py-chart-4: var(--py-gray-300);
-  --py-chart-5: #217CE6;
+  --py-success: #2E7D32;     --py-success-surface: #EBF6EC;
 
   /* Typography */
-  --py-font-sans: "Inter", system-ui, sans-serif;
-  --py-font-mono: "JetBrains Mono", ui-monospace, monospace;
-  --py-weight-regular: 400;
+  --py-font-sans: "MuseoSans", "Museo Sans", "Mulish", helvetica, arial, sans-serif;
+  --py-weight-light: 300;
+  --py-weight-regular: 500;
   --py-weight-bold: 700;
-  --py-weight-black: 900;
-  --py-text-sm: 1.125rem;   /* 18px, FHNW small */
-  --py-text-base: 1.375rem; /* 22px, FHNW body */
-  --py-text-lead: 2rem;     /* 32px */
-  --py-h1: clamp(2.5rem, 6vw, 6.325rem);
-  --py-h2: clamp(2rem, 4.5vw, 5rem);
-  --py-h3: clamp(1.5rem, 3vw, 3.5rem);
-  --py-eyebrow-size: 0.8125rem;      /* 13px, uppercase */
-  --py-eyebrow-tracking: 0.2em;
-  --py-wordmark-tracking: 0.12em;
+  --py-text-sm: 0.875rem;   /* 14px */
+  --py-text-base: 1.125rem; /* 18px, body */
+  --py-text-lead: 1.25rem;  /* 20px */
+  --py-h1: clamp(2rem, 4vw, 3rem); /* 48px like css.ch h1, weight 300 */
+  --py-eyebrow-size: 0.75rem;
+  --py-eyebrow-tracking: 0.5px;
+  --py-line: 1.6;
 
   /* Spacing (8px grid) */
   --py-space-1: 0.5rem;
@@ -58,22 +52,14 @@
   --py-space-8: 4rem;
 
   /* Shape */
-  --py-radius: 0;           /* square, like Apertus and FHNW */
-  --py-border: 2px solid var(--py-gray-200);
-  --py-shadow: none;
-  --py-accent-line: 80px 4px; /* width height, yellow signature line */
+  --py-radius-card: 8px;
+  --py-radius-input: 2px;
+  --py-radius-pill: 32px;
+  --py-shadow: 0 16px 64px rgba(98, 104, 116, 0.08), 0 8px 16px rgba(98, 104, 116, 0.04),
+               0 4px 8px rgba(98, 104, 116, 0.02), 0 2px 2px rgba(98, 104, 116, 0.01);
 
   /* Focus */
-  --py-focus-ring: 0 0 0 2px var(--py-navy-900), 0 0 0 4px var(--py-yellow-500);
+  --py-focus-ring: 0 0 0 2px var(--py-white), 0 0 0 4px var(--py-blue-700);
 }
 
-/* Minimal component rules */
-.py-h1::after { content: ""; display: block; width: 80px; height: 4px; margin-top: var(--py-space-2); background: var(--py-yellow-500); }
-.py-eyebrow { font: var(--py-weight-bold) var(--py-eyebrow-size)/1.6 var(--py-font-sans); letter-spacing: var(--py-eyebrow-tracking); text-transform: uppercase; color: var(--py-navy-900); }
-.py-btn-primary { background: var(--py-navy-900); color: var(--py-yellow-500); border: 2px solid var(--py-navy-900); border-radius: var(--py-radius); font-weight: var(--py-weight-bold); }
-.py-btn-secondary { background: transparent; color: var(--py-navy-900); border: 2px solid var(--py-navy-900); border-radius: var(--py-radius); font-weight: var(--py-weight-bold); }
-.py-card { background: var(--py-white); border: var(--py-border); border-radius: var(--py-radius); box-shadow: var(--py-shadow); padding: var(--py-space-3); }
-.py-tag { display: inline-block; padding: 2px 8px; border: 2px solid var(--py-navy-900); font: var(--py-weight-bold) 0.75rem/1.4 var(--py-font-sans); letter-spacing: 0.1em; text-transform: uppercase; }
-.py-tag--accent { background: var(--py-yellow-500); color: var(--py-navy-900); }
-.py-sources { background: var(--py-gray-100); border-left: 4px solid var(--py-navy-900); padding: var(--py-space-2); font-size: var(--py-text-sm); color: var(--py-gray-600); }
 :focus-visible { outline: none; box-shadow: var(--py-focus-ring); }
