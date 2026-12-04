@@ -211,8 +211,8 @@ on all sentences (31.2 % -> 27.4 %).
 ### Spoken amounts are read back once
 
 Speech recognition can mishear a number, and the bot computes with it. `core.dialog.turn(..., spoken=True)`
-reads every heard franc amount back before it stores or computes ("Ich habe 300 Franken verstanden,
-stimmt das?"); typed input is not asked. The Streamlit app puts a transcript with an amount into the
+reads every heard franc amount back with its role before it stores or computes ("Ich habe verstanden:
+Rechnung 1'000 Franken, Franchise 300 Franken. Stimmt das?"); typed input is not asked. The Streamlit app puts a transcript with an amount into the
 question field and waits for "Fragen". Interface: `docs/schnittstellen.md`.
 
 ### Set A (CSS audios): draft transcripts

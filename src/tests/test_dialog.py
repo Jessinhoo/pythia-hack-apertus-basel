@@ -206,7 +206,7 @@ class SpokenAmountTest(unittest.TestCase):
                                   "Wie viel muss ich zahlen?", spoken=True)
         self.assertEqual(first["status"], "clarify")
         self.assertTrue(first["needs_confirmation"])
-        self.assertEqual(first["answer"], "Ich habe 1000 Franken und 300 Franken verstanden, stimmt das?")
+        self.assertEqual(first["answer"], "Ich habe verstanden: Rechnung 1'000 Franken, Franchise 300 Franken. Stimmt das?")
         self.assertEqual(first["meta"]["steps"], [])  # nothing computed yet
         second = dialog.turn("sp", "Ja.", spoken=True)
         self.assertEqual(second["status"], "answered", second)  # no second read-back
@@ -215,7 +215,7 @@ class SpokenAmountTest(unittest.TestCase):
 
     def test_text_input_is_not_asked_about_amounts(self):
         first = dialog.turn("tx", "Ich habe eine Rechnung über 1000 Franken. Wie viel muss ich zahlen?")
-        self.assertNotIn("verstanden, stimmt das", first["answer"])
+        self.assertNotIn("Stimmt das?", first["answer"])
         self.assertIn("Welche Franchise", first["answer"])
 
     def test_single_amount_correction_computes_with_new_value(self):
@@ -225,7 +225,7 @@ class SpokenAmountTest(unittest.TestCase):
         dialog._SESSIONS.clear()
         first = dialog.turn("sp-one", "Ich habe eine Rechnung über 1000 Franken bekommen. Was muss ich zahlen?",
                             spoken=True)
-        self.assertEqual(first["answer"], "Ich habe 1000 Franken verstanden, stimmt das?")
+        self.assertEqual(first["answer"], "Ich habe verstanden: Rechnung 1'000 Franken. Stimmt das?")
         second = dialog.turn("sp-one", "Nein, 1200.", spoken=True)
         self.assertEqual(second["slots"]["costs"], 1200)
         self.assertIn("Welche Franchise", second["answer"])
@@ -242,18 +242,18 @@ class SpokenAmountTest(unittest.TestCase):
         asked = dialog.turn("sp-slot", "Ja", spoken=True)
         self.assertIn("Welche Franchise", asked["answer"])
         heard = dialog.turn("sp-slot", "500", spoken=True)
-        self.assertEqual(heard["answer"], "Ich habe 500 Franken verstanden, stimmt das?")
+        self.assertEqual(heard["answer"], "Ich habe verstanden: Franchise 500 Franken. Stimmt das?")
         done = dialog.turn("sp-slot", "Ja", spoken=True)
         self.assertEqual(done["status"], "answered", done)
         self.assertIn("CHF 550", done["answer"])
 
     def test_french_and_non_cost_questions(self):
         fr = dialog.turn("sp-fr", "J'ai une facture de 1000 francs, combien dois-je payer ?", spoken=True)
-        self.assertEqual(fr["answer"], "J'ai compris 1000 francs, est-ce correct ?")
+        self.assertEqual(fr["answer"], "J'ai compris : facture 1'000 francs. Est-ce correct ?")
         self.assertIsNone(dialog.amount_question("Was ist ein Selbstbehalt?"))
         self.assertIsNone(dialog.amount_question("Wie viel muss ich zahlen?"))  # no amount heard
         self.assertEqual(dialog.amount_question("Franchise 300, Rechnung 1000 Franken, was zahle ich?"),
-                         "Ich habe 300 Franken und 1000 Franken verstanden, stimmt das?")
+                         "Ich habe verstanden: Franchise 300 Franken, Rechnung 1'000 Franken. Stimmt das?")
 
     def test_new_question_drops_the_pending_check(self):
         dialog.turn("sp-new", "Rechnung 1000 Franken, Franchise 500, wie viel zahle ich?", spoken=True)
