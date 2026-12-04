@@ -111,6 +111,18 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual(row["wer_no_numbers"], 0.5)  # only sentence 2
         self.assertEqual(row["sentences_no_numbers"], 1)
 
+    def test_digits_variant_converts_number_words(self):
+        from eval.swissdial import with_digits
+
+        manifest = [{"id": "1", "dialect": "bs", "reference_de": "für 2020 geplant",
+                     "reference_de_spelled": "für zweitausendzwanzig geplant"}]
+        hyps = {"spells": [{"id": "1", "dialect": "bs", "hypothesis": "für zweitausendzwanzig geplant",
+                            "latency_ms": "1"}]}
+        hyps.update(with_digits(hyps))
+        rows = {(r["system"], r["dialect"]): r for r in score(manifest, hyps)}
+        self.assertEqual(rows[("spells", "bs")]["wer"], round(1 / 3, 3))
+        self.assertEqual(rows[("spells+digits", "bs")]["wer"], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

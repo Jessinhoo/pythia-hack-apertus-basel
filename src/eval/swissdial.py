@@ -4,7 +4,7 @@
     cd src && ../.venv/bin/python -m eval.swissdial transcribe --name baseline
     cd src && ../.venv/bin/python -m eval.swissdial transcribe --name finetune \
         --model gcoli/whisper-large-v3-turbo-swiss-german-mit
-    cd src && ../.venv/bin/python -m eval.swissdial score --hyp baseline finetune
+    cd src && ../.venv/bin/python -m eval.swissdial score --hyp baseline finetune flix --digits
 
 Three steps:
 
@@ -290,18 +290,28 @@ def score(manifest: list[dict], hyps: dict[str, list[dict]]) -> list[dict]:
     ]
 
 
+def with_digits(hyps: dict[str, list[dict]]) -> dict[str, list[dict]]:
+    """Each system once more as "<name>+digits": number words -> digits (speech.numbers), as in the product."""
+    from speech.numbers import words_to_digits
+
+    return {f"{name}+digits": [{**row, "hypothesis": words_to_digits(row["hypothesis"])} for row in rows]
+            for name, rows in hyps.items()}
+
+
 def cmd_score(args: argparse.Namespace) -> None:
     manifest = read_csv(args.manifest)
     hyps = {}
     for item in args.hyp:
         name, _, path = item.partition("=")
         hyps[name] = read_csv(Path(path) if path else RAW / f"hyp_{name}.csv")
+    if args.digits:
+        hyps.update(with_digits(hyps))
     rows = score(manifest, hyps)
     write_csv(args.out, rows, ["system", "dialect", "sentences", "wer", "wer_spelled", "wer_no_numbers",
                                "sentences_no_numbers", "mean_latency_ms"])
-    print(f"{'system':<12}{'dialect':<9}{'n':>4}{'WER':>8}{'(spelled)':>11}{'no numbers':>12}{'ms':>8}")
+    print(f"{'system':<17}{'dialect':<9}{'n':>4}{'WER':>8}{'(spelled)':>11}{'no numbers':>12}{'ms':>8}")
     for r in rows:
-        print(f"{r['system']:<12}{r['dialect']:<9}{r['sentences']:>4}{r['wer']:>8.1%}"
+        print(f"{r['system']:<17}{r['dialect']:<9}{r['sentences']:>4}{r['wer']:>8.1%}"
               f"{'(' + format(r['wer_spelled'], '.1%') + ')':>11}"
               f"{format(r['wer_no_numbers'], '.1%') + ' n=' + str(r['sentences_no_numbers']):>12}"
               f"{r['mean_latency_ms']:>8}")
@@ -336,6 +346,8 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--hyp", nargs="+", required=True, metavar="NAME[=PATH]")
     s.add_argument("--manifest", type=Path, default=MANIFEST)
     s.add_argument("--out", type=Path, default=RESULTS)
+    s.add_argument("--digits", action="store_true",
+                   help="also score every system with number words turned into digits (speech.numbers)")
     s.set_defaults(func=cmd_score)
 
     args = parser.parse_args(argv)

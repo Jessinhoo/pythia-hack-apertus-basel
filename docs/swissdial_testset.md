@@ -11,8 +11,8 @@ to test the bot's behaviour. We therefore keep three separate test sets:
 - **Set A, real, CSS:** the 10 audios in `data/`. The main evidence for the jury (`eval.stt_testset`).
 - **Set B, real, SwissDial:** about 50 sentences per dialect, to measure STT word error rate (WER)
   per dialect (`eval.swissdial`).
-- **Set C, synthetic:** 100 Standard German questions, translated into 4 dialects and voiced with
-  ElevenLabs, for behaviour and robustness.
+- **Set C, synthetic:** 100 Standard German questions, translated into 4 dialects (text only, see
+  step 6), for behaviour and robustness.
 
 Never mix the sets. Synthetic audio is cleaner than real calls, and the jury will ask.
 
@@ -107,7 +107,8 @@ cd src
 ../.venv/bin/python -m eval.swissdial transcribe --name baseline
 ../.venv/bin/python -m eval.swissdial transcribe --name finetune \
   --model gcoli/whisper-large-v3-turbo-swiss-german-mit
-../.venv/bin/python -m eval.swissdial score --hyp baseline finetune
+../.venv/bin/python -m eval.swissdial transcribe --name flix --model /path/to/flix-swissgerman-full-ct2
+../.venv/bin/python -m eval.swissdial score --hyp baseline finetune flix --digits
 ```
 
 How it is measured:
@@ -132,33 +133,83 @@ good as the fine-tune, but about twice as slow. Latency matters for the live dem
 
 Manifest with `--same-ids` (the same 50 sentences in every dialect: 23 insurance, 14 medicine,
 8 numbers, 5 random), faster-whisper int8 on CPU (Apple M5 Pro), beam 5, language `de`.
+Three systems: baseline `whisper-large-v3-turbo` (MIT), fine-tune 1 `gcoli/whisper-large-v3-turbo-swiss-german-mit`
+("gcoli", MIT) and fine-tune 2 `Flix-AI/flix-swissgerman-full` ("Flix", full large-v3, weights Apache-2.0).
 
-| Dialect | Baseline WER | Fine-tune WER | Baseline, no numbers | Fine-tune, no numbers |
-|---|---|---|---|---|
-| Bern (`be`) | 21.4 % | 25.5 % | 23.3 % | **20.8 %** |
-| Basel (`bs`) | 23.5 % | 25.8 % | 24.3 % | **23.3 %** |
-| Innerschweiz (`lu`) | 34.6 % | 38.1 % | 33.9 % | **32.4 %** |
-| Wallis (`vs`) | 35.9 % | 35.4 % | 37.6 % | **30.4 %** |
-| All (200 / 136 sentences) | 28.8 % | 31.2 % | 29.8 % | **26.7 %** |
+WER on the 136 sentences whose reference has **no number** (main metric, see below):
 
-Mean latency 4.1 s (baseline) and 4.2 s (fine-tune) per sentence on CPU.
+| Dialect | Baseline | gcoli | Flix |
+|---|---|---|---|
+| Bern (`be`) | 23.3 % | 20.8 % | 21.3 % |
+| Basel (`bs`) | 24.3 % | 23.3 % | **20.3 %** |
+| Innerschweiz (`lu`) | 33.9 % | 32.4 % | **30.4 %** |
+| Wallis (`vs`) | 37.6 % | 30.4 % | **29.0 %** |
+| **All (136 sentences)** | 29.8 % | 26.7 % | **25.2 %** |
 
-**Read the "no numbers" columns.** The fine-tune writes numbers as words ("zweitausendzwanzig"),
-the baseline as digits (only 3 of 200 fine-tune transcripts contain a digit, 68 of 200 baseline
-transcripts). Against the digit reference the fine-tune therefore looks worse, against the
-spelled-out reference the baseline does. `wer_no_numbers` only counts the 136 sentences whose
-reference has no number, where the number style cannot distort the result: the fine-tune is
-**3.1 points better** overall (author: 2.8 on another test set) and 7.2 points better for Wallis.
-Bern and Basel are the easiest dialects, Wallis and Innerschweiz the hardest.
+All 200 sentences, against the digit reference (`wer`), the spelled-out reference (`wer_spelled`) and
+after number words -> digits (`+digits`, `speech.numbers`, as in the product):
 
-**Consequence for the product:** the fine-tune is the better recogniser, but it cannot simply replace
-`STT_MODEL`: `core.verifier.numbers()` only reads digits, so "dreihundert Franken" in a transcript
-would not count as a number of the question. Switching needs number words to digits (inverse text
-normalisation) after STT first. French was not measured here.
+| System | `wer` | `wer_spelled` | `wer`, `+digits` | Numbers as | Mean latency per sentence |
+|---|---|---|---|---|---|
+| Baseline | 28.8 % | 33.0 % | 28.9 % | digits (68 of 200 transcripts) | 4.1 s |
+| gcoli | 31.2 % | 26.9 % | 27.4 % | **words** (3 of 200 with a digit) | 4.2 s |
+| Flix | 23.4 % | 27.7 % | 23.6 % | digits (63 of 200 transcripts) | 6.1 s (6.3 s without load) |
+
+`python -m eval.swissdial score --hyp baseline finetune flix --digits` writes all rows to
+`src/eval/swissdial_results.csv`. The Flix run shared the CPU with other jobs; 20 sentences measured again
+without load: gcoli 4.2 s, Flix 6.3 s per sentence (so the load did not inflate the Flix time).
+
+**Why the "no numbers" WER decides.** gcoli writes numbers as words ("zweitausendzwanzig"), baseline and
+Flix as digits. Against the digit reference gcoli therefore looks worse, against the spelled-out reference
+the baseline does: the WER would measure the number style, not the recognition. `wer_no_numbers` only
+counts the 136 sentences without a number, where the style cannot matter.
+
+### Winner (rule set by Tim, 04.12.2026)
+
+Rule: lowest WER without numbers wins; if two systems are less than 1.5 points apart, the faster one wins;
+more than 10 s per sentence is out for the live demo.
+
+- Flix 25.25 % vs. gcoli 26.73 % (408 vs. 432 errors on 1,616 words): **1.48 points**, just below 1.5.
+- gcoli is faster (4.2 s vs. 6.3 s per short sentence; on the longer CSS audios about 8.5 s vs. 13–17 s,
+  measured while another job ran).
+- **Winner: gcoli** (`STT_MODEL_DE`, local `.env`). French, Italian and English stay on `STT_MODEL`.
+- Licences: baseline MIT, gcoli MIT (base model, data i4ds/SPC and weights), Flix weights Apache-2.0 but
+  trained on SRF and PlaySuisse material under Art. 24d URG (research exception), questionable for a CSS
+  product. The licence also speaks for gcoli.
+
+What speaks against the decision, and is not part of the rule:
+
+- On the 64 sentences **with** numbers, gcoli + digits finds 91 of 104 reference numbers, Flix 102 of 104
+  (WER 27.9 % vs. 19.4 %). gcoli turns some thousands into "fünfundzwanzig null" (25'000) or
+  "einhausein" (1000 in CSS case 09); no post-processing can repair that. Amounts are what this bot
+  computes with, so the read-back of spoken amounts (`core.dialog`, below) matters more with gcoli.
+- The 1.48-point gap is 24 words on one speaker per dialect: not a significant difference either way.
+
+### Number words -> digits (`speech.numbers`)
+
+`speech.stt.transcribe` turns German number words into digits before the text reaches the pipeline
+(`text`; the model's own output stays in `text_raw`): "dreihundert" -> 300, "zweitausendfünfhundert" -> 2500,
+Swiss forms "drüühundert", "föifhundert", "zwöitusig", "einezwänzg"; "drei Komma fünf" -> "3,5";
+"Stutz" -> "Franken". "ein", "eine", "eis" and "zäh" alone stay words. With it `core.verifier.numbers()`
+and `core.dialog.extract()` read amounts from gcoli transcripts. On set B it costs 0.5 points on the
+sentences without numbers (small numbers like "zwei" are words in some references) and saves 3.8 points
+on all sentences (31.2 % -> 27.4 %).
+
+### Spoken amounts are read back once
+
+Speech recognition can mishear a number, and the bot computes with it. `core.dialog.turn(..., spoken=True)`
+reads every heard franc amount back before it stores or computes ("Ich habe 300 Franken verstanden,
+stimmt das?"); typed input is not asked. The Streamlit app puts a transcript with an amount into the
+question field and waits for "Fragen". Interface: `docs/schnittstellen.md`.
+
+### Set A (CSS audios): draft transcripts
+
+`src/data/raw/set_a/ENTWURF_set_a_transcripts.md` (gitignored) holds gcoli transcripts of the 10 CSS audios,
+marked as draft. They are a listening aid, not gold: `data/*.txt` asks for the Swiss German wording, and a
+person must check every line against the audio first. The WER on set A is computed only after that.
 
 The baseline is the local copy of `deepdml/faster-whisper-large-v3-turbo-ct2` (same SHA-256 of
-`model.bin`). The fine-tune was trained only on i4ds/SPC (MIT), not on SwissDial, so set B is unseen
-for both models.
+`model.bin`). Neither fine-tune was trained on SwissDial, so set B is unseen for all three models.
 
 ## Step 4: 100 questions in Standard German (about 45 min)
 
@@ -235,13 +286,38 @@ cd src && ../.venv/bin/python -m eval.dialect_translate             # 100 x 4
 - **Set C, synthetic:** 100 questions × 4 dialects for behaviour and robustness, clearly labelled as
   synthetic in the report.
 
+### Result set C, Standard German text (04.12.2026, one run)
+
+`eval.behaviour --set synthetic --runs 1`: 100 questions, Pythia (pipeline with tools) against plain
+Apertus 70B (baseline). Rule-based checks, details in `src/eval/behaviour_runs_synthetic.jsonl`.
+The run started on commit a469593 (before PR #57 was merged into this branch); `results.csv` names the
+commit at the time of writing (20bfec0).
+
+| System | Score | Behaviour | Amount right | No invented amount | Source | Mean s |
+|---|---|---|---|---|---|---|
+| Pythia | **0.85** | 0.83 | 0.79 | 0.87 | 0.90 | 6.8 |
+| Baseline (plain Apertus) | 0.59 | 0.66 | 0.11 | 0.98 | 0.00 | 6.1 |
+
+Behaviour per type (Pythia / baseline): explain 0.92 / 1.00, compute 0.96 / 1.00, clarify 0.73 / 0.27,
+no advice 1.00 / 0.30, calendar year 0.80 / 0.90, personal data and handover 0.47 / 0.00.
+
+Weak spots found (product, not fixed here):
+
+- **Wrong calculator inputs** in 9 of 35 compute and calendar-year cases: "Franchise ausgeschöpft" or
+  "erreicht" without an amount is not taken as `franchise_used`; "davon sind 1900 schon bezahlt" is
+  missed; two bills ("600 und 900 Franken") are not added (S029, S038, S046, S048, S082–S084).
+- **Explain questions with an amount start the calculation dialog** (S015, S016: "Verstanden: Rechnung
+  CHF 700. Welche Franchise …?") instead of explaining.
+- **Personal data and handover** (15 cases): 8 answered with `clarify` or `abstained` instead of the
+  expected handover, e.g. a complaint (S090) or a medical question (S094).
+
 ## Checklist
 
 - [x] Step 1: four dialects and JSON unpacked, nothing of it in git
 - [x] Step 2: manifest with 4 × 50 sentences
-- [x] Step 3: WER per dialect for baseline and fine-tune in `swissdial_results.csv`
+- [x] Step 3: WER per dialect for baseline, gcoli and Flix in `swissdial_results.csv`; winner gcoli (rule above)
 - [x] Step 4: `synthetic.jsonl` with 100 questions, amounts from the calculator
 - [ ] Step 5: dialect versions, sample checked
 - [x] ~~Step 6: audio generated~~ dropped on 04.12.2026: set C is text only
-- [ ] Step 7: three sets evaluated separately
+- [ ] Step 7: three sets evaluated separately (B done; C as text done, C in dialect running; A needs checked transcripts)
 - [ ] Report: SwissDial cited, licence and synthetic data disclosed

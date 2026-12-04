@@ -31,6 +31,8 @@ from typing import Any
 
 from dotenv import load_dotenv
 
+from speech import numbers
+
 load_dotenv()
 
 DEFAULT_MODEL = "deepdml/faster-whisper-large-v3-turbo-ct2"
@@ -112,7 +114,8 @@ def _decode(path: str, sampling_rate: int = 16000) -> Any:
 def transcribe(path: str, language: str | None = None) -> dict[str, Any]:
     """Transcribe an audio file (wav, mp3, ...).
 
-    Returns {"text", "language", "language_probability", "duration_s", "latency_ms", "model"}.
+    German text gets digits for number words (speech.numbers); `text_raw` is the model's own output.
+    Returns {"text", "text_raw", "language", "language_probability", "duration_s", "latency_ms", "model"}.
     """
     started = time.perf_counter()
     model = _model()
@@ -134,9 +137,12 @@ def transcribe(path: str, language: str | None = None) -> dict[str, Any]:
         initial_prompt=PROMPTS.get(language),
         condition_on_previous_text=False,
     )
-    text = " ".join(segment.text.strip() for segment in segments).strip()
+    raw = " ".join(segment.text.strip() for segment in segments).strip()
+    # The Swiss German fine-tune writes "dreihundert Franken"; the pipeline reads digits only.
+    text = numbers.words_to_digits(raw) if language == "de" else raw
     return {
         "text": text,
+        "text_raw": raw,
         "language": language,
         "language_probability": round(float(probability), 3),
         "duration_s": round(float(info.duration), 1),
