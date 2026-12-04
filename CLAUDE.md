@@ -3,7 +3,9 @@
 ## Workflow
 - One issue = one branch = one PR.
 - Never commit directly to `main`.
-- Never push without an explicit OK from the team.
+- No review needed (team decision 2026-12-04: the three of us mostly work on one machine). The author pushes and merges their own PR as soon as the tests pass and the secret check is clean, without asking.
+- Merge PRs of others the same way if they merge cleanly into `main` and the tests pass; resolve purely additive conflicts, otherwise leave a comment and do not rewrite their work.
+- Do not change branch protection or bypass it (`--admin`); if a merge is blocked, tell the team which setting blocks it.
 - Every issue names its task ID from the sheet: `Sheet-Aufgabe: T5`.
 - Every PR contains `Closes #<issue>`, the sheet task ID and a section "Decision & rejected alternative".
 - Use the templates in `.github/`.
