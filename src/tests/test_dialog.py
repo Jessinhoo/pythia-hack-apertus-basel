@@ -195,5 +195,21 @@ class DialogTest(unittest.TestCase):
         self.assertEqual(dialog.turn("s-r", "Welche Franchise soll ich wählen?")["intent"], "no_recommendation")
 
 
+class RoutingTest(unittest.TestCase):
+    def test_percent_is_not_a_franchise(self):
+        found, _ = dialog.extract("après la franchise, il faut encore payer 10% de quote-part")
+        self.assertNotIn("franchise", found)
+        found, _ = dialog.extract("Franchise 10 Prozent")
+        self.assertNotIn("franchise", found)
+        self.assertEqual(dialog.extract("franchise 1500, facture 2000")[0]["franchise"], 1500)
+
+    def test_rule_question_without_amount_goes_to_pipeline(self):
+        text = ("Meine Franchise habe ich schon erreicht. Jetzt habe ich noch eine Rechnung bekommen. Muss ich die "
+                "Rechnung selber zahlen? Und gibt es eine Grenze, wie viel Selbstbehalt ich im Jahr zahlen muss?")
+        with mock.patch("core.pipeline.run", return_value={"status": "answered", "answer": "x"}) as run:
+            dialog.turn("rule-q", text)
+        run.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
