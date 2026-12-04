@@ -77,7 +77,6 @@ def off_topic_html(language: str) -> str:
     return (
         '<article class="py-card app-answer app-offtopic">'
         f'<span class="py-tag">{esc(text["tag"])}</span>'
-        '<div class="app-offtopic__icon" aria-hidden="true"></div>'
         f'<h2 class="app-offtopic__title">{esc(text["title"])}</h2>'
         f'<p class="app-offtopic__hint">{esc(text["hint"])}</p>'
         "</article>"

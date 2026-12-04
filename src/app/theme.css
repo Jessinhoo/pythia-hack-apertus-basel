@@ -319,17 +319,6 @@
 }
 
 /* --- Off-topic card: friendly, no sources ------------------------------------------- */
-.app-offtopic { position: relative; overflow: hidden; }
-.app-offtopic__icon {
-  position: absolute;
-  top: var(--py-space-3);
-  right: var(--py-space-3);
-  width: 4rem;
-  height: 4rem;
-  border-radius: 50%;
-  background: var(--py-gradient);
-  opacity: 0.12;
-}
 .stApp .app-offtopic__title {
   margin: 0;
   padding: 0;
