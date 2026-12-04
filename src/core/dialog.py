@@ -41,21 +41,28 @@ from core.schemas import Answer, Citation
 from core.verifier import verify
 from tools import calculator, registry
 
-SLOTS = ("franchise", "costs", "franchise_used", "selbstbehalt_used", "person", "language")
+SLOTS = ("franchise", "costs", "franchise_used", "selbstbehalt_used", "hospital_days", "person", "language")
 REQUIRED = ("costs", "franchise")  # asked in this order; the others have defaults
-DEFAULTS = {"franchise_used": 0.0, "selbstbehalt_used": 0.0, "person": "adult"}
+DEFAULTS = {"franchise_used": 0.0, "selbstbehalt_used": 0.0, "hospital_days": 0, "person": "adult"}
 MAX_SESSIONS = 1000
 
 _NUM = r"(\d[\d'’]*(?:[.,]\d+)?)"
 _NUMBER = re.compile(_NUM + r"(?!\s*%|[\d'’])")
 _USED = re.compile(
-    r"(?:bereits|schon|déjà)\D{0,40}?" + _NUM + r"\s*(?:franken|chf|fr\.?|francs)?\s*"
-    r"(?:\w+\s+){0,3}?(?:bezahlt|gezahlt|angerechnet|payé|pay[ée]s|comptabilisé)",
+    r"(?:bereits|schon|déjà)\D{0,40}?" + _NUM + r"(?:\.[–-])?\s*(?:franken|chf|fr\.?|francs)?\s*"
+    r"(?:\w+\s+){0,3}?(?:bezahlt|gezahlt|angerechnet|ausgeschöpft|aufgebraucht|verbraucht|payé|pay[ée]s|"
+    r"comptabilisé|épuisé)",
     re.I,
 )
 _FRANCHISE = re.compile(r"franchise\D{0,25}?" + _NUM, re.I)
 _COSTS = re.compile(r"(?:rechnung|facture|kosten|betrag|montant|frais)\D{0,25}?" + _NUM, re.I)
 _CURRENCY = re.compile(_NUM + r"\s*(?:franken|chf|fr\b|fr\.|francs|\.-)", re.I)
+_DAY_WORDS = {"ein": 1, "zwei": 2, "drei": 3, "vier": 4, "fünf": 5, "sechs": 6, "sieben": 7, "acht": 8,
+              "neun": 9, "zehn": 10, "un": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6,
+              "sept": 7, "huit": 8, "neuf": 9, "dix": 10}
+_HOSPITAL = re.compile(r"(spital|stationär|hôpital|hospitali)", re.I)
+_DAYS = re.compile(
+    r"\b(\d{1,3}|" + "|".join(_DAY_WORDS) + r")(?:\s*-?\s*tägig\w*|\s+(?:tage?n?|jours?|nuits?|nächte)\b)", re.I)
 _CHILD = re.compile(r"\b(kind|kinder|kindes|tochter|sohn|enfant|enfants|fille|fils)\b", re.I)
 _ADULT = re.compile(r"\b(erwachsen\w*|adulte?s?)\b", re.I)
 _NO = re.compile(r"^\W*(nein|nö|stimmt nicht|falsch|nicht richtig|non|pas correct|faux)\b", re.I)
@@ -80,6 +87,7 @@ TEXT = {
         "facts_used_none": "dieses Jahr noch nichts an die Franchise bezahlt",
         "facts_used": "dieses Jahr bereits CHF {v} Franchise bezahlt",
         "facts_sb_used": "bereits CHF {v} Selbstbehalt bezahlt",
+        "facts_hospital": "{v} Tage im Spital",
         "adult": "Erwachsene",
         "child": "Kinder",
         "facts_child": "Kind",
@@ -97,10 +105,12 @@ TEXT = {
         "facts_used_none": "rien payé de la franchise cette année",
         "facts_used": "déjà CHF {v} de franchise payés cette année",
         "facts_sb_used": "déjà CHF {v} de quote-part payés",
+        "facts_hospital": "{v} jours à l'hôpital",
         "adult": "adultes",
         "child": "enfants",
         "facts_child": "enfant",
-        "result": "Vous payez CHF {customer} (franchise CHF {franchise_part} + quote-part CHF {selbstbehalt_part}), "
+        "result": "Vous payez CHF {customer} (franchise CHF {franchise_part} + quote-part CHF {selbstbehalt_part}"
+                  "{hospital_fr}), "
                   "l'assurance CHF {insurer}.",
     },
 }
@@ -150,11 +160,17 @@ def extract(text: str) -> tuple[dict[str, Any], list[float]]:
     def free(span: tuple[int, int]) -> bool:
         return all(span[1] <= a or span[0] >= b for a, b in taken)
 
-    match = _USED.search(text)
-    if match:
+    for match in _USED.finditer(text):  # "bereits 800 Franchise ... bereits 150 Selbstbehalt bezahlt"
         slot = "selbstbehalt_used" if re.search(r"selbstbehalt|quote-part", match.group(0), re.I) else "franchise_used"
-        found[slot] = _to_number(match.group(1))
-        taken.append(match.span(1))
+        if slot not in found:
+            found[slot] = _to_number(match.group(1))
+            taken.append(match.span(1))
+    if _HOSPITAL.search(text):
+        days = _DAYS.search(text)
+        if days:
+            word = days.group(1).lower()
+            found["hospital_days"] = _DAY_WORDS.get(word) or int(word)
+            taken.append(days.span(1))
     for slot, pattern in (("franchise", _FRANCHISE), ("costs", _COSTS), ("costs", _CURRENCY)):
         if slot in found:
             continue
@@ -264,7 +280,7 @@ def _calculate_or_ask(session: Session, language: str, *, confirmed: bool) -> di
 def _answer(session: Session, language: str) -> dict[str, Any]:
     started = time.perf_counter()
     arguments = {"costs": session.slots["costs"], "franchise": session.slots["franchise"]}
-    for slot in ("franchise_used", "selbstbehalt_used", "person"):
+    for slot in ("franchise_used", "selbstbehalt_used", "hospital_days", "person"):
         arguments[slot] = session.slots.get(slot, DEFAULTS[slot])
     result = registry.execute("calculate_cost_share", arguments)
     steps = [{"step": 0, "tool": "calculate_cost_share", "arguments": arguments, "ok": result["ok"]}]
@@ -275,10 +291,7 @@ def _answer(session: Session, language: str) -> dict[str, Any]:
 
     calc = result["result"]
     explanation = calc["explanation"]
-    # Every amount in the text also appears in the explanation, so the verifier can check it.
-    text = TEXT[language]["result"].format(
-        customer=_fmt(calc["customer_total"]), insurer=_fmt(calc["insurer_total"]), explanation=explanation,
-        franchise_part=_fmt(calc["franchise_part"]), selbstbehalt_part=_fmt(calc["selbstbehalt_part"]))
+    text = result_text(calc, language)
     answer = Answer(
         status="answered",
         answer=text,
@@ -294,6 +307,26 @@ def _answer(session: Session, language: str) -> dict[str, Any]:
 
 
 # --- Output -----------------------------------------------------------------------
+
+def result_text(calc: dict[str, Any], language: str) -> str:
+    """Answer text for a calculator result; every amount also appears in its explanation (verifier)."""
+    return TEXT[language]["result"].format(
+        customer=_fmt(calc["customer_total"]), insurer=_fmt(calc["insurer_total"]), explanation=calc["explanation"],
+        franchise_part=_fmt(calc["franchise_part"]), selbstbehalt_part=_fmt(calc["selbstbehalt_part"]),
+        hospital_fr=(f" + contribution hospitalière CHF {_fmt(calc['spitalbeitrag_part'])}"
+                     if calc["spitalbeitrag_part"] else ""))
+
+
+def calculator_arguments(text: str) -> dict[str, Any] | None:
+    """Calculator arguments stated in `text` itself, or None if bill or Franchise is missing."""
+    found, _ = extract(text)
+    if any(slot not in found for slot in REQUIRED):
+        return None
+    arguments = {slot: found[slot] for slot in REQUIRED}
+    for slot in ("franchise_used", "selbstbehalt_used", "hospital_days", "person"):
+        arguments[slot] = found.get(slot, DEFAULTS[slot])
+    return arguments
+
 
 def _fmt(value: float) -> str:
     return f"{float(value):.2f}".removesuffix(".00")
@@ -312,6 +345,8 @@ def _facts(session: Session, language: str, *, required_only: bool = False) -> s
     facts.append(texts["facts_used"].format(v=_fmt(used)) if used else texts["facts_used_none"])
     if slots.get("selbstbehalt_used"):
         facts.append(texts["facts_sb_used"].format(v=_fmt(slots["selbstbehalt_used"])))
+    if slots.get("hospital_days"):
+        facts.append(texts["facts_hospital"].format(v=slots["hospital_days"]))
     if slots.get("person") == "child":
         facts.append(texts["facts_child"])
     return ", ".join(facts)

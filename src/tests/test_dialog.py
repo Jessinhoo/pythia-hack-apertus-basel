@@ -131,6 +131,18 @@ class DialogTest(unittest.TestCase):
         self.assertEqual(result["slots"]["franchise_used"], 300)
         self.assertIn("CHF 100", result["answer"])  # only 10 % of 1000
 
+    def test_spital_case_reads_paid_amounts_and_days(self):
+        from tests.test_voicebot import CASE_SPITAL
+        first = dialog.turn("s-spital", CASE_SPITAL)
+        self.assertTrue(first["needs_confirmation"])
+        self.assertEqual((first["slots"]["franchise_used"], first["slots"]["selbstbehalt_used"]), (800, 150))
+        self.assertEqual(first["slots"]["hospital_days"], 3)
+        self.assertIn("3 Tage im Spital", first["answer"])
+        result = dialog.turn("s-spital", "Ja")
+        self.assertEqual(result["status"], "answered", result)
+        self.assertIn("Sie bezahlen CHF 2295, die Versicherung CHF 9705", result["answer"])
+        self.assertTrue(result["verification"]["passed"])
+
     def test_invalid_franchise_is_asked_again(self):
         result = dialog.turn("s-bad", "Rechnung 1000 Franken und Franchise 400, wie viel muss ich zahlen?")
         self.assertEqual(result["status"], "clarify")

@@ -29,7 +29,7 @@ from typing import Any
 
 from core import intents, model
 from core.jsonout import JSONExtractError, extract_json
-from core.schemas import Answer, SchemaError, answer_from_dict
+from core.schemas import Answer, Citation, SchemaError, answer_from_dict
 from core.verifier import amounts, numbers, verify
 from tools import registry
 
@@ -43,6 +43,7 @@ OUTPUT_RULES = """Final answer: reply with ONE JSON object and nothing else:
 Rules:
 - Use only information from tool results. Every statement needs a citation.
 - "source" must be an "id" exactly as a tool returned it. Never invent ids.
+- Never invent example amounts. If the user gave no amounts, explain the rule in words only.
 - "quote" must be copied character by character from the chunk "text".
 - Never calculate yourself: amounts come from calculate_cost_share; quote its "explanation".
 - If information is missing (e.g. the Franchise for a calculation), set "status": "clarify",
@@ -107,7 +108,8 @@ def audit_record(output: dict[str, Any], source_ids: Any = ()) -> dict[str, Any]
         },
         "steps": [
             {"tool": step["tool"], "ok": step.get("ok")} if "tool" in step
-            else {"calc_nudge": True} if step.get("calc_nudge") else {"format_error": True}
+            else {"calc_nudge": True} if step.get("calc_nudge")
+            else {"amount_repair": True} if step.get("amount_repair") else {"format_error": True}
             for step in meta.get("steps", [])
         ],
         "backend": meta.get("backend"),
@@ -139,6 +141,44 @@ CALC_NUDGE = (
     "Your answer contains amounts you computed yourself. Call calculate_cost_share with the amounts "
     "from the question, then answer again and cite its result."
 )
+
+
+def _calculate_in_code(question: str, language: str, sources: dict[str, str],
+                       trace: list[dict[str, Any]]) -> Answer | None:
+    """Run the calculator with the numbers the user stated, when the model computed itself.
+
+    Seen with hosted Apertus 70B: "Rechnung 1200, Franchise 500" answered with the right
+    amounts but without the tool, even after a nudge. The numbers come from the question
+    (regex in core.dialog), never from the model. None if bill or Franchise is missing.
+    """
+    from core import dialog  # local import: dialog imports pipeline
+
+    arguments = dialog.calculator_arguments(question)
+    if arguments is None:
+        return None
+    result = registry.execute("calculate_cost_share", arguments)
+    trace.append({"step": "code", "tool": "calculate_cost_share", "arguments": arguments, "ok": result["ok"]})
+    if not result["ok"]:
+        return None
+    _collect_sources(result, sources)
+    calc = result["result"]
+    return Answer(status="answered", answer=dialog.result_text(calc, language),
+                  citations=[Citation(source=calc["id"], quote=calc["explanation"], location="Rechner")],
+                  language=language)
+
+
+AMOUNT_REPAIR = (
+    "Your answer contains amounts that are not in the sources or the question: {amounts}. "
+    "Answer again without them (explain in words), same JSON format."
+)
+
+
+def _invented_amounts(answer: Answer, sources: dict[str, str], question: str) -> str:
+    """Amounts the verifier would reject, as text ("CHF 150, CHF 2500"); empty if none."""
+    if answer.status != "answered":
+        return ""
+    failures = [f for f in verify(answer, sources, question).failures if f.startswith("amount CHF")]
+    return ", ".join(f.split(" not found")[0].removeprefix("amount ") for f in failures)
 
 
 def _needs_calculator(intent: str, answer: Answer, sources: dict[str, str]) -> bool:
@@ -239,6 +279,7 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
     messages[0]["content"] += "\n\n" + _prefetch(question, sources, trace)
     format_retries = 0
     calc_nudged = False
+    amounts_repaired = False
     answer: Answer | None = None
     error: str | None = None
 
@@ -281,12 +322,26 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
                     messages.append({"role": "user", "content": "TOOL_RESULT " + json.dumps(result, ensure_ascii=False)})
                     continue
                 answer = answer_from_dict(data)
-                if _needs_calculator(intent, answer, sources) and not calc_nudged:
+                if _needs_calculator(intent, answer, sources):
                     # Seen with hosted Apertus 70B: correct amounts, but computed by the model itself.
+                    # All inputs stated in the question: compute in code, no extra model call.
+                    in_code = _calculate_in_code(question, language, sources, trace)
+                    if in_code is not None:
+                        answer = in_code
+                        break
+                if _needs_calculator(intent, answer, sources) and not calc_nudged:
                     calc_nudged = True
                     answer = None
                     trace.append({"step": step, "calc_nudge": True})
                     messages.append({"role": "user", "content": CALC_NUDGE})
+                    continue
+                invented = _invented_amounts(answer, sources, question)
+                if invented and not amounts_repaired:
+                    # Seen with hosted Apertus 70B: a made-up example ("franchise 1000, frais 2500").
+                    amounts_repaired = True
+                    answer = None
+                    trace.append({"step": step, "amount_repair": True})
+                    messages.append({"role": "user", "content": AMOUNT_REPAIR.format(amounts=invented)})
                     continue
                 break
             except (JSONExtractError, SchemaError) as exc:
