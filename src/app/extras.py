@@ -132,15 +132,61 @@ def chf(value: float) -> str:
     return f"CHF {whole}" if cents == "00" else f"CHF {whole}.{cents}"
 
 
-def cost_bar_html(calc: dict[str, Any]) -> str:
+# Labels of the cost bar and the calculation steps, in the language of the question (audit A05).
+CALC_TEXT = {
+    "de": {
+        "aria": "Aufteilung der Rechnung: Sie zahlen {you}, die Versicherung zahlt {insurer}.",
+        "you": "Sie zahlen", "insurer": "Versicherung", "summary": "So rechne ich",
+        "bill": "Rechnung: {costs}.",
+        "franchise": "Zuerst zahlen Sie die Franchise, soweit sie noch offen ist: {part}.",
+        "selbstbehalt": "Vom Rest ({rest}) zahlen Sie 10 % Selbstbehalt: {part} (höchstens CHF 700 im Jahr, Kinder CHF 350).",
+        "hospital": "Dazu kommt der Spitalbeitrag: {part}.",
+        "total": "Total für Sie: {you}. Die Versicherung übernimmt {insurer}.",
+    },
+    "fr": {
+        "aria": "Répartition de la facture : vous payez {you}, l'assurance paie {insurer}.",
+        "you": "Vous payez", "insurer": "Assurance", "summary": "Voici mon calcul",
+        "bill": "Facture : {costs}.",
+        "franchise": "Vous payez d'abord la franchise, dans la mesure où elle n'est pas encore atteinte : {part}.",
+        "selbstbehalt": "Sur le reste ({rest}), vous payez 10 % de quote-part : {part} (au maximum CHF 700 par an, enfants CHF 350).",
+        "hospital": "S'y ajoute la contribution aux frais de séjour hospitalier : {part}.",
+        "total": "Total à votre charge : {you}. L'assurance prend en charge {insurer}.",
+    },
+    "it": {
+        "aria": "Ripartizione della fattura: lei paga {you}, l'assicurazione paga {insurer}.",
+        "you": "Lei paga", "insurer": "Assicurazione", "summary": "Ecco il mio calcolo",
+        "bill": "Fattura: {costs}.",
+        "franchise": "Prima paga la franchigia, nella misura in cui non è ancora raggiunta: {part}.",
+        "selbstbehalt": "Sul resto ({rest}) paga il 10 % di aliquota percentuale: {part} (al massimo CHF 700 all'anno, bambini CHF 350).",
+        "hospital": "A ciò si aggiunge il contributo ai costi di degenza ospedaliera: {part}.",
+        "total": "Totale a suo carico: {you}. L'assicurazione assume {insurer}.",
+    },
+    "en": {
+        "aria": "Split of the bill: you pay {you}, the insurance pays {insurer}.",
+        "you": "You pay", "insurer": "Insurance", "summary": "How I calculate",
+        "bill": "Bill: {costs}.",
+        "franchise": "First you pay the deductible (Franchise), as far as it is still open: {part}.",
+        "selbstbehalt": "Of the rest ({rest}) you pay 10 % co-payment (Selbstbehalt): {part} (at most CHF 700 a year, children CHF 350).",
+        "hospital": "Plus the hospital contribution: {part}.",
+        "total": "Total for you: {you}. The insurance covers {insurer}.",
+    },
+}
+
+
+def _calc_text(language: str) -> dict[str, str]:
+    return CALC_TEXT.get(language, CALC_TEXT["de"])
+
+
+def cost_bar_html(calc: dict[str, Any], language: str = "de") -> str:
     """Bar 'Sie zahlen' vs. 'Die Versicherung zahlt', widths in % of the bill."""
+    text = _calc_text(language)
     customer, insurer = calc["customer_total"], calc["insurer_total"]
     total = customer + insurer
     if total <= 0:
         return ""
     share = round(customer / total * 100)
     share = min(max(share, 2 if customer else 0), 100 if not insurer else 98)  # both parts stay visible
-    label = f"Aufteilung der Rechnung: Sie zahlen {chf(customer)}, die Versicherung zahlt {chf(insurer)}."
+    label = text["aria"].format(you=chf(customer), insurer=chf(insurer))
     return (
         f'<figure class="app-split" role="img" aria-label="{esc(label)}">'
         '<div class="app-split__bar" aria-hidden="true">'
@@ -148,32 +194,30 @@ def cost_bar_html(calc: dict[str, Any]) -> str:
         f'<span class="app-split__insurer" style="width:{100 - share}%"></span>'
         "</div>"
         '<figcaption class="app-split__legend">'
-        f'<span><i class="app-split__dot app-split__dot--you"></i>Sie zahlen <strong>{esc(chf(customer))}</strong></span>'
-        f'<span><i class="app-split__dot app-split__dot--insurer"></i>Versicherung <strong>{esc(chf(insurer))}</strong></span>'
+        f'<span><i class="app-split__dot app-split__dot--you"></i>{esc(text["you"])} <strong>{esc(chf(customer))}</strong></span>'
+        f'<span><i class="app-split__dot app-split__dot--insurer"></i>{esc(text["insurer"])} <strong>{esc(chf(insurer))}</strong></span>'
         "</figcaption></figure>"
     )
 
 
-def steps(calc: dict[str, Any]) -> list[str]:
+def steps(calc: dict[str, Any], language: str = "de") -> list[str]:
     """The calculation as short sentences, in the order the law applies it."""
-    lines = [f"Rechnung: {chf(calc['costs'])}."]
-    lines.append(f"Zuerst zahlen Sie die Franchise, soweit sie noch offen ist: {chf(calc['franchise_part'])}.")
+    text = _calc_text(language)
+    lines = [text["bill"].format(costs=chf(calc["costs"]))]
+    lines.append(text["franchise"].format(part=chf(calc["franchise_part"])))
     above = calc["costs"] - calc["franchise_part"]
     if above > 0:
-        lines.append(
-            f"Vom Rest ({chf(above)}) zahlen Sie 10 % Selbstbehalt: {chf(calc['selbstbehalt_part'])} "
-            "(höchstens CHF 700 im Jahr, Kinder CHF 350)."
-        )
+        lines.append(text["selbstbehalt"].format(rest=chf(above), part=chf(calc["selbstbehalt_part"])))
     if calc["spitalbeitrag_part"]:
-        lines.append(f"Dazu kommt der Spitalbeitrag: {chf(calc['spitalbeitrag_part'])}.")
-    lines.append(f"Total für Sie: {chf(calc['customer_total'])}. Die Versicherung übernimmt {chf(calc['insurer_total'])}.")
+        lines.append(text["hospital"].format(part=chf(calc["spitalbeitrag_part"])))
+    lines.append(text["total"].format(you=chf(calc["customer_total"]), insurer=chf(calc["insurer_total"])))
     return lines
 
 
-def steps_html(calc: dict[str, Any]) -> str:
-    items = "".join(f"<li>{esc(line)}</li>" for line in steps(calc))
+def steps_html(calc: dict[str, Any], language: str = "de") -> str:
+    items = "".join(f"<li>{esc(line)}</li>" for line in steps(calc, language))
     return (
-        '<details class="app-steps"><summary>So rechne ich</summary>'
+        f'<details class="app-steps"><summary>{esc(_calc_text(language)["summary"])}</summary>'
         f"<ol>{items}</ol></details>"
     )
 
