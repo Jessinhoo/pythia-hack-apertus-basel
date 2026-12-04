@@ -54,8 +54,14 @@ _USED = re.compile(
     r"comptabilisé|épuisé|pagat[oi]|versat[oi]|esaurit[oa]|raggiunt[oa])",
     re.I,
 )
-_FRANCHISE = re.compile(r"franch(?:ise|igia)\D{0,25}?" + _NUM, re.I)
-_COSTS = re.compile(r"(?:rechnung|facture|kosten|betrag|montant|frais|fattura|importo|costi)\D{0,25}?" + _NUM, re.I)
+# A labelled amount, never a rate: "10 % quote-part" is not a Franchise of CHF 10 (eval case 3).
+_AMT = _NUM + r"(?![\d'’]|[.,]\d|\s*(?:%|prozent|pour\s*cent|per\s*cento))"
+_FRANCHISE = re.compile(r"franch(?:ise|igia)\D{0,25}?" + _AMT, re.I)
+_COSTS = re.compile(r"(?:rechnung|facture|kosten|betrag|montant|frais|fattura|importo|costi)\D{0,25}?" + _AMT, re.I)
+# A question about the rules, not about one's own amount (eval case 5: "gibt es eine Grenze?").
+_RULE_QUESTION = re.compile(
+    r"(grenze|höchst|maximal|obergrenze|plafond|limite|maximum|wie funktioniert|erklären|erklärt|"
+    r"expliquer|comment fonctionne|spiegare|come funziona)", re.I)
 _CURRENCY = re.compile(_NUM + r"\s*(?:franken|chf|fr\b|fr\.|francs|franchi|\.-)", re.I)
 _DAY_WORDS = {"ein": 1, "zwei": 2, "drei": 3, "vier": 4, "fünf": 5, "sechs": 6, "sieben": 7, "acht": 8,
               "neun": 9, "zehn": 10, "un": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6,
@@ -237,7 +243,8 @@ def turn(session_id: str | None, text: str, *, small: bool = False) -> dict[str,
 
     found, loose = extract(text)
     said_yes, said_no = bool(_YES.search(text)) and not _NO.search(text), bool(_NO.search(text))
-    starts = intent == "calculate" or is_cost_question(text) or bool(set(found) & set(REQUIRED))
+    rules_only = not found and not loose and bool(_RULE_QUESTION.search(text))
+    starts = not rules_only and (intent == "calculate" or is_cost_question(text) or bool(set(found) & set(REQUIRED)))
     if not session.calculating and not starts:
         return _with_session(pipeline.run(text, small=small), session)
     session.calculating = True
