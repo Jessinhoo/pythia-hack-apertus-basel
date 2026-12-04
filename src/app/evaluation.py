@@ -26,6 +26,8 @@ SYSTEMS = {
     "finetune": "gcoli turbo, Schweizerdeutsch",
     "flix": "Flix large-v3, Schweizerdeutsch",
 }
+# Short names for the card labels on phones, where the long names would not fit next to a value.
+SYSTEMS_SHORT = {"baseline": "Whisper Basis", "finetune": "gcoli", "flix": "Flix"}
 CHOSEN = "flix"  # STT_MODEL_DE, decision Tim 04.12.2026 (docs/swissdial_testset.md)
 
 # Behaviour sets shown, in this order (eval.behaviour writes "<set>-<input>-x<runs>").
@@ -131,6 +133,19 @@ def behaviour_sets(rows: list[dict[str, str]]) -> list[dict[str, Any]]:
 
 # --- HTML -------------------------------------------------------------------------
 
+def _cell(content: str, label: str, best: bool = False) -> str:
+    """A data cell; data-label is its column name, shown next to the value when rows become cards (phones)."""
+    cls = ' class="app-eval__best"' if best else ""
+    return f"<td data-label='{esc(label)}'{cls}>{content}</td>"
+
+
+def _table(head: list[str], body: str, kind: str = "num") -> str:
+    """One table layout for the whole view: full width, cards per row on narrow screens (theme.css)."""
+    cols = "".join(f"<th scope='col'>{esc(h)}</th>" for h in head)
+    return (f"<div class='app-eval__wrap'><table class='app-eval__table app-eval__table--{kind}'>"
+            f"<thead><tr>{cols}</tr></thead><tbody>{body}</tbody></table></div>")
+
+
 def _pct(value: float | None) -> str:
     return "–" if value is None else f"{value * 100:.1f} %"
 
@@ -145,35 +160,34 @@ def stt_html(table: dict[str, Any]) -> str:
     systems = table["systems"]
     if not systems:
         return f"<p>{esc(NO_DATA)}</p>"
-    head = "".join(f"<th scope='col'>{esc(SYSTEMS[s])}{' ★' if s == CHOSEN else ''}</th>" for s in systems)
+    star = {s: " ★" if s == CHOSEN else "" for s in systems}
+    head = ["Dialekt"] + [SYSTEMS[s] + star[s] for s in systems]
+    short = {s: SYSTEMS_SHORT[s] + star[s] for s in systems}
     body = ""
     for code, name in DIALECTS:
         values = table["no_numbers"][code]
         present = [v for v in values.values() if v is not None]
         lowest = min(present) if present else None
-        cells = "".join(
-            f"<td{' class=\"app-eval__best\"' if values.get(s) is not None and values.get(s) == lowest else ''}>"
-            f"{_pct(values.get(s))}</td>" for s in systems)
+        cells = "".join(_cell(_pct(values.get(s)), short[s], values.get(s) is not None and values.get(s) == lowest)
+                        for s in systems)
         body += f"<tr><th scope='row'>{esc(name)}</th>{cells}</tr>"
     totals = table["totals"]
     body += "<tr class='app-eval__total'><th scope='row'>Alle Dialekte</th>" + "".join(
-        f"<td{' class=\"app-eval__best\"' if s == table['best'] else ''}>"
-        f"{_pct(totals.get(s, {}).get('wer_no_numbers'))}</td>" for s in systems) + "</tr>"
+        _cell(_pct(totals.get(s, {}).get("wer_no_numbers")), short[s], s == table["best"]) for s in systems) + "</tr>"
     detail = "".join(
-        f"<tr><th scope='row'>{esc(SYSTEMS[s])}</th><td>{_pct(totals.get(s, {}).get('wer'))}</td>"
-        f"<td>{_pct(totals.get(s, {}).get('wer_digits'))}</td>"
-        f"<td>{esc(totals.get(s, {}).get('latency_s', '–'))} s</td></tr>" for s in systems)
+        f"<tr><th scope='row'>{esc(SYSTEMS[s])}</th>"
+        + _cell(_pct(totals.get(s, {}).get("wer")), "WER")
+        + _cell(_pct(totals.get(s, {}).get("wer_digits")), "WER, Zahlwörter als Ziffern")
+        + _cell(f"{esc(totals.get(s, {}).get('latency_s', '–'))} s", "Zeit")
+        + "</tr>" for s in systems)
     return (
         "<p>Wortfehlerrate (WER, tiefer ist besser) auf den 136 SwissDial-Sätzen ohne Zahl, je 34 pro Dialekt, "
         "gleiche Sätze in jedem Dialekt. Ohne Zahlen, weil ein Modell Zahlen als Wörter schreibt und die "
         "anderen als Ziffern.</p>"
-        f"<div class='app-eval__scroll'><table class='app-eval__table'><thead><tr><th scope='col'>Dialekt</th>{head}"
-        f"</tr></thead><tbody>{body}</tbody></table></div>"
-        "<p>Alle 200 Sätze, gegen die Referenz mit Ziffern, und mittlere Rechenzeit pro Satz (CPU, ca. 5 s Audio):</p>"
-        "<div class='app-eval__scroll'><table class='app-eval__table'><thead><tr><th scope='col'>Modell</th>"
-        "<th scope='col'>WER</th><th scope='col'>WER, Zahlwörter als Ziffern</th><th scope='col'>Zeit</th>"
-        f"</tr></thead><tbody>{detail}</tbody></table></div>"
-        "<p class='app-eval__note'>★ im Einsatz für Deutsch und Dialekt (Entscheid Team: tiefste WER und 102 von "
+        + _table(head, body)
+        + "<p>Alle 200 Sätze, gegen die Referenz mit Ziffern, und mittlere Rechenzeit pro Satz (CPU, ca. 5 s Audio):</p>"
+        + _table(["Modell", "WER", "WER, Zahlwörter als Ziffern", "Zeit"], detail)
+        + "<p class='app-eval__note'>★ im Einsatz für Deutsch und Dialekt (Entscheid Team: tiefste WER und 102 von "
         "104 Zahlen erkannt). Vermutlich eine Sprecherin oder ein Sprecher pro Dialekt: Die Werte mischen Dialekt und Stimme.</p>"
     )
 
@@ -183,17 +197,15 @@ def behaviour_html(sets: list[dict[str, Any]]) -> str:
         return f"<p>{esc(NO_DATA)}</p>"
     out = ""
     for entry in sets:
-        head = "".join(f"<th scope='col'>{esc(label)}</th>" for _, label in BEHAVIOUR_METRICS)
         rows = "".join(
             f"<tr><th scope='row'>{esc(label)}</th>"
-            + "".join(f"<td>{_num(entry[system].get(metric), metric)}</td>" for metric, _ in BEHAVIOUR_METRICS)
+            + "".join(_cell(_num(entry[system].get(metric), metric), name) for metric, name in BEHAVIOUR_METRICS)
             + "</tr>"
             for system, label in (("pythia", "Pythia"), ("baseline", "Apertus allein")))
         out += (
             f"<h3>{esc(BEHAVIOUR_SETS[entry['name']])}</h3>"
-            f"<div class='app-eval__scroll'><table class='app-eval__table'><thead><tr><th scope='col'>System</th>"
-            f"{head}</tr></thead><tbody>{rows}</tbody></table></div>"
-            f"<p class='app-eval__note'>Läufe {esc(', '.join(sorted(set(entry['dates'].values()))))}, "
+            + _table(["System"] + [name for _, name in BEHAVIOUR_METRICS], rows)
+            + f"<p class='app-eval__note'>Läufe {esc(', '.join(sorted(set(entry['dates'].values()))))}, "
             f"{esc(entry['testset'])}, Modell {esc(entry['model'])}.</p>"
         )
     return (
@@ -204,14 +216,14 @@ def behaviour_html(sets: list[dict[str, Any]]) -> str:
 
 
 def licences_html() -> str:
-    rows = "".join(f"<tr><th scope='row'>{esc(what)}</th><td>{esc(source)}</td><td>{esc(licence)}</td></tr>"
-                   for what, source, licence in LICENCES)
+    # Two columns instead of three: the licence sits under the source, so the table fits a laptop without scrolling.
+    rows = "".join(
+        f"<tr><th scope='row'>{esc(what)}</th>"
+        + _cell(f"{esc(source)}<span class='app-eval__licence'>Lizenz: {esc(licence)}</span>", "Quelle und Lizenz")
+        + "</tr>" for what, source, licence in LICENCES)
     return (
-        "<div class='app-eval__scroll'><table class='app-eval__table app-eval__table--text'><thead><tr>"
-        "<th scope='col'>Was</th>"
-        "<th scope='col'>Quelle</th><th scope='col'>Lizenz</th></tr></thead>"
-        f"<tbody>{rows}</tbody></table></div>"
-        "<p class='app-eval__note'>Die Spracherkennung läuft auf unserem Rechner; Audio wird nicht gespeichert. "
+        _table(["Was", "Quelle und Lizenz"], rows, kind="text")
+        + "<p class='app-eval__note'>Die Spracherkennung läuft auf unserem Rechner; Audio wird nicht gespeichert. "
         "Details: docs/swissdial_testset.md im Repo.</p>"
     )
 

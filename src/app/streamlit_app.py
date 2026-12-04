@@ -19,7 +19,7 @@ from typing import Any
 import streamlit as st
 
 from app import evaluation, extras, mock
-from core import dialog, pipeline
+from core import dialog, intents, pipeline
 from knowledge import store
 
 APP_DIR = Path(__file__).parent
@@ -34,13 +34,20 @@ PLACEHOLDER = "z. B. Ich habe eine Rechnung über 1000 Franken und eine Franchis
 BTN_ASK = "Fragen"
 BTN_CLEAR = "Leeren"
 LABEL_RECORD = "Frage sprechen"
-STT_LOADING = "Ich höre zu"
+# Shown from the end of a recording until the text stands in the field (Flix on CPU: 5 to 15 s).
+STT_LOADING = "Wird transkribiert …"
 STT_ERROR = "Die Aufnahme konnte nicht verarbeitet werden. Bitte noch einmal aufnehmen oder die Frage tippen."
 STT_EMPTY = "In der Aufnahme war keine Frage zu hören. Bitte noch einmal aufnehmen."
 # Shown after a spoken franc amount; the bot computes only after "Ja" (core.dialog.amount_question).
-AMOUNT_YES = "Ja, rechnen"
-AMOUNT_NO = "Nein, korrigieren"
-AMOUNT_FIX = "Korrigieren Sie den Betrag oben im Feld und tippen Sie dann auf «Fragen»."
+# In the language of the question (STT result, else detected from the text), like the read-back itself.
+AMOUNT_YES = {"de": "Ja, rechnen", "fr": "Oui, calculer", "it": "Sì, calcola", "en": "Yes, calculate"}
+AMOUNT_NO = {"de": "Nein, korrigieren", "fr": "Non, corriger", "it": "No, correggi", "en": "No, correct"}
+AMOUNT_FIX = {
+    "de": "Korrigieren Sie den Betrag oben im Feld und tippen Sie dann auf «Fragen».",
+    "fr": "Corrigez le montant dans le champ ci-dessus, puis appuyez sur «Fragen».",
+    "it": "Corregga l'importo nel campo qui sopra e poi tocchi «Fragen».",
+    "en": "Correct the amount in the field above, then tap «Fragen».",
+}
 LABEL_UPLOAD = "Oder Audiodatei hochladen (wav, mp3, m4a)"
 HEARD_NOTE = "Erkannt mit {model} in {seconds} s"
 HEARD_DIGITS = "Zahlwörter in Ziffern umgewandelt"
@@ -256,7 +263,14 @@ def _clear() -> None:
     st.session_state["translate"] = None
     st.session_state["amount_check"] = None
     st.session_state["amount_fix"] = False
+    st.session_state["amount_lang"] = "de"
     st.session_state["heard"] = None
+
+
+def amount_language(transcript: dict[str, Any]) -> str:
+    """Language for the read-back and its buttons: the one speech recognition reported, else from the text."""
+    language = transcript.get("language")
+    return language if language in AMOUNT_YES else intents.language(transcript.get("text", ""))
 
 
 def _amount_yes() -> None:
@@ -270,13 +284,14 @@ def _amount_no() -> None:
     st.session_state["amount_fix"] = True
 
 
-def amount_check_row(question: str) -> None:
+def amount_check_row(question: str, language: str = "de") -> None:
     """Read-back of a spoken amount with Ja/Nein; nothing is computed before "Ja"."""
+    language = language if language in AMOUNT_YES else "de"
     with st.container(border=True, key="amount_check"):
-        st.html(f'<p class="app-amount__text" role="status">{esc(question)}</p>')
+        st.html(f'<p class="app-amount__text" role="status" lang="{esc(language)}">{esc(question)}</p>')
         with st.container(horizontal=True, key="amount_row"):
-            st.button(AMOUNT_YES, type="primary", key="amount_yes", on_click=_amount_yes)
-            st.button(AMOUNT_NO, type="secondary", key="amount_no", on_click=_amount_no)
+            st.button(AMOUNT_YES[language], type="primary", key="amount_yes", on_click=_amount_yes)
+            st.button(AMOUNT_NO[language], type="secondary", key="amount_no", on_click=_amount_no)
 
 
 def model_label(heard: dict[str, Any]) -> str:
@@ -410,7 +425,8 @@ def main() -> None:
         st.session_state["amount_fix"] = False
         # A heard franc amount is read back once before anything is computed: speech
         # recognition can mishear a number. Without an amount the question is asked at once.
-        st.session_state["amount_check"] = dialog.amount_question(text)
+        st.session_state["amount_lang"] = amount_language(transcript)
+        st.session_state["amount_check"] = dialog.amount_question(text, st.session_state["amount_lang"])
         if not st.session_state["amount_check"]:
             st.session_state["pending"] = text
 
@@ -428,14 +444,19 @@ def main() -> None:
                                     key=f"uploaded_{st.session_state.get('recorder_round', 0)}")
         if st.session_state.get("heard"):
             st.html(heard_html(st.session_state["heard"]))
+        # Status right under the microphone from the end of a recording until the text is in the field;
+        # the answer slot further down would sit out of sight on a phone.
+        stt_slot = st.empty()
 
     amount_check = st.session_state.get("amount_check")
+    amount_lang = st.session_state.get("amount_lang", "de")
     if asked:
         st.session_state["amount_check"], st.session_state["amount_fix"] = None, False
     elif amount_check:
-        amount_check_row(amount_check)
+        amount_check_row(amount_check, amount_lang)
     elif st.session_state.get("amount_fix"):
-        st.html(f'<p class="app-amount__fix" role="status">{esc(AMOUNT_FIX)}</p>')
+        fix = AMOUNT_FIX.get(amount_lang, AMOUNT_FIX["de"])
+        st.html(f'<p class="app-amount__fix" role="status" lang="{esc(amount_lang)}">{esc(fix)}</p>')
 
     slot = st.empty()
 
@@ -453,7 +474,7 @@ def main() -> None:
         # Widgets keep their value across reruns: transcribe each recording only once.
         if digest != st.session_state.get("audio_digest"):
             st.session_state["audio_digest"] = digest
-            heard = _transcribe(data, audio.name, slot)
+            heard = _transcribe(data, audio.name, stt_slot)
             if heard:
                 st.session_state["transcript"] = heard
                 st.rerun()  # draw the field with the transcript, then answer it (see above)

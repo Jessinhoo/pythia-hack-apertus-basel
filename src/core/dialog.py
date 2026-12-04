@@ -383,11 +383,12 @@ def _heard_text(values: list[float], language: str) -> str:
     return texts["heard"].format(amounts=joined)
 
 
-def amount_question(text: str) -> str | None:
+def amount_question(text: str, language: str | None = None) -> str | None:
     """The read-back question for spoken `text`, or None if it holds no franc amount to compute with.
 
     For frontends without a dialog session (Streamlit puts the transcript into the
-    question field and waits for "Fragen" instead of answering at once).
+    question field and waits for "Fragen" instead of answering at once). `language` is the
+    language speech recognition reported; without it (or if unknown) it is detected from the text.
     """
     intent = intents.classify(text)
     if intent in intents.FIXED_REPLIES or (intent == "no_recommendation" and not is_cost_question(text)):
@@ -397,7 +398,8 @@ def amount_question(text: str) -> str | None:
     if rules_only or not (intent == "calculate" or is_cost_question(text) or set(found) & set(REQUIRED)):
         return None
     heard = sorted((spans[slot], float(found[slot])) for slot in MONEY_SLOTS if slot in found and slot in spans)
-    return _heard_text([value for _, value in heard], intents.language(text)) if heard else None
+    language = language if language in TEXT else intents.language(text)
+    return _heard_text([value for _, value in heard], language) if heard else None
 
 
 def _apply(session: Session, found: dict[str, Any]) -> None:

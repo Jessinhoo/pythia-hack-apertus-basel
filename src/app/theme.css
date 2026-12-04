@@ -498,8 +498,9 @@
   color: var(--py-blue-900);
   font-size: var(--py-text-sm);
 }
-/* Streamlit makes the left border of later segments transparent (joined look); our pills stand apart. */
-.stApp .st-key-view button[role="radio"] { border-left-color: var(--py-blue-900) !important; }
+/* Streamlit joins segments: it makes inner borders transparent and pulls the first one by margin-right -1px.
+   That clipped the inactive pill. Our pills stand apart, so every border and the margin are fixed. */
+.stApp .st-key-view button[role="radio"] { border-color: var(--py-blue-900) !important; margin: 0 !important; }
 .stApp .st-key-view button[role="radio"]:hover { background: var(--py-sand-200); }
 .stApp .st-key-view button[role="radio"][aria-checked="true"] {
   background: var(--py-blue-900);
@@ -524,7 +525,9 @@
 .stApp .app-eval h2 { margin: var(--py-space-3) 0 0; font-size: var(--py-text-lead); color: var(--py-blue-900); }
 .stApp .app-eval h3 { margin: var(--py-space-2) 0 0; font-size: var(--py-text-base); color: var(--py-blue-900); }
 .stApp .app-eval p { margin: 0; }
-.app-eval__scroll { overflow-x: auto; }
+/* All evaluation tables share one layout: full content width, headers may wrap, long names break.
+   Sideways scrolling stays only as a last resort for an unexpectedly wide value. */
+.app-eval__wrap { width: 100%; overflow-x: auto; }
 .app-eval__table {
   width: 100%;
   border-collapse: collapse;
@@ -537,14 +540,49 @@
   border-bottom: 1px solid var(--py-gray-200);
   text-align: left;
   vertical-align: top;
+  overflow-wrap: anywhere;
 }
-.app-eval__table thead th { background: var(--py-sand-100); font-weight: var(--py-weight-bold); }
-.app-eval__table td { white-space: nowrap; }
-.app-eval__table--text td { white-space: normal; min-width: 8rem; }
+.app-eval__table thead th { background: var(--py-sand-100); font-weight: var(--py-weight-bold); overflow-wrap: normal; hyphens: auto; }
+.app-eval__table--num td { white-space: nowrap; }
+.app-eval__table--text tbody th { width: 40%; }
 .app-eval__table tbody th { font-weight: var(--py-weight-regular); }
+.app-eval__licence { display: block; margin-top: 0.25rem; color: var(--py-blue-text-2); }
 .app-eval__best { font-weight: var(--py-weight-bold); }
 .app-eval__total th, .app-eval__total td { border-top: 2px solid var(--py-blue-900); }
 .app-eval__total th { font-weight: var(--py-weight-bold); }
+
+/* Phones and narrow windows: each row becomes a card, the column name (data-label) sits next to its value. */
+@media (max-width: 640px) {
+  .app-eval__table, .app-eval__table tbody, .app-eval__table tr, .app-eval__table th, .app-eval__table td { display: block; }
+  .app-eval__table { background: transparent; }
+  .app-eval__table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .app-eval__table tr {
+    margin-bottom: var(--py-space-2);
+    border: 1px solid var(--py-gray-200);
+    border-radius: var(--py-radius-card);
+    background: var(--py-white);
+    overflow: hidden;
+  }
+  .app-eval__table tbody th {
+    width: auto;
+    background: var(--py-sand-100);
+    font-weight: var(--py-weight-bold);
+  }
+  .app-eval__table td {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--py-space-2);
+    white-space: normal;
+    text-align: right;
+  }
+  .app-eval__table td::before { content: attr(data-label); color: var(--py-blue-text-2); text-align: left; }
+  .app-eval__table tr > :last-child { border-bottom: 0; }
+  .app-eval__total th, .app-eval__total td { border-top: 0; }
+  .app-eval__table tr.app-eval__total { border: 2px solid var(--py-blue-900); }
+  /* Licence rows: the text is long, so label above and text below instead of side by side. */
+  .app-eval__table--text td { display: block; text-align: left; }
+  .app-eval__table--text td::before { display: block; margin-bottom: 0.25rem; }
+}
 .stApp .app-eval__note { color: var(--py-blue-text-2); font-size: var(--py-text-sm); }
 
 /* Narrow phones: the microphone hint wraps instead of being cut off at the right edge. */

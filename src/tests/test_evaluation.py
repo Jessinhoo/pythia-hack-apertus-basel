@@ -81,6 +81,17 @@ class EvaluationDataTest(unittest.TestCase):
                 for row in list(csv.DictReader(handle))[:50]:
                     self.assertNotIn(row["reference_de"], page)
 
+    def test_every_table_uses_one_layout_with_labels_for_phone_cards(self):
+        page = evaluation.page_html()
+        tables = page.count("<table")
+        self.assertGreaterEqual(tables, 3)
+        self.assertEqual(page.count("<div class='app-eval__wrap'><table class='app-eval__table"), tables)
+        self.assertNotIn("<td>", page)  # every data cell carries its column name (data-label)
+        # Licence table: two columns, the licence sits under the source.
+        licences = evaluation.licences_html()
+        self.assertEqual(licences.count("<th scope='col'>"), 2)
+        self.assertIn("<span class='app-eval__licence'>Lizenz: CC BY-NC 4.0", licences)
+
     def test_missing_files_give_a_note_not_a_crash(self):
         page = evaluation.page_html(swissdial=self.dir / "none.csv", results=self.dir / "none.csv")
         self.assertIn("noch keine Messwerte", page)
