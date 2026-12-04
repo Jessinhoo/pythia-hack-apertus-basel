@@ -302,10 +302,152 @@
 .stApp .app-error p { margin: 0 0 var(--py-space-1); color: inherit; font-size: var(--py-text-base); }
 .stApp .app-error p:last-child { margin-bottom: 0; }
 
+/* --- Event logo in the header ---------------------------------------------------- */
+.app-band--header { position: relative; }
+/* Colour logo for light backgrounds (media kit rule), so it sits on a white badge
+   whose padding keeps the clear space. */
+.stApp .app-logo {
+  position: absolute;
+  top: var(--py-space-4);
+  right: calc(50vw - 50% + var(--py-space-2));
+  height: 3.25rem;
+  width: auto;
+  padding: var(--py-space-1) var(--py-space-2);
+  background: var(--py-white);
+  border-radius: var(--py-radius-card);
+  box-shadow: var(--py-shadow);
+}
+
+/* --- Off-topic card: friendly, no sources ------------------------------------------- */
+.app-offtopic { position: relative; overflow: hidden; }
+.app-offtopic__icon {
+  position: absolute;
+  top: var(--py-space-3);
+  right: var(--py-space-3);
+  width: 4rem;
+  height: 4rem;
+  border-radius: 50%;
+  background: var(--py-gradient);
+  opacity: 0.12;
+}
+.stApp .app-offtopic__title {
+  margin: 0;
+  padding: 0;
+  color: var(--py-blue-900);
+  font-size: 2rem;
+  font-weight: var(--py-weight-light);
+  line-height: 1.25;
+}
+.stApp .app-offtopic__hint { margin: 0; max-width: 38rem; color: var(--py-blue-900); line-height: var(--py-line); }
+
+/* --- Example questions: quiet sand pills, normal case (a click asks the question) ----- */
+.stApp .st-key-examples { gap: var(--py-space-1); margin-top: calc(-1 * var(--py-space-2)); }
+.stApp .app-examples__label {
+  margin: 0;
+  color: var(--py-blue-text-2);
+  font-size: var(--py-eyebrow-size);
+  font-weight: var(--py-weight-regular);
+  letter-spacing: var(--py-eyebrow-tracking);
+  text-transform: uppercase;
+}
+.stApp .st-key-examples [data-testid="stBaseButton-tertiary"] {
+  min-height: 2.5rem;
+  max-width: 100%;
+  padding: var(--py-space-1) var(--py-space-3);
+  background: var(--py-sand-100);
+  border-color: transparent;
+  color: var(--py-blue-900);
+  font-size: var(--py-text-sm);
+  font-weight: var(--py-weight-light);
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+}
+.stApp .st-key-examples [data-testid="stBaseButton-tertiary"]:hover {
+  background: var(--py-sand-200);
+  border-color: var(--py-blue-700);
+  color: var(--py-blue-900);
+}
+.stApp .st-key-examples [data-testid="stBaseButton-tertiary"]::before {
+  content: "→";
+  margin-right: var(--py-space-1);
+  color: var(--py-blue-700);
+}
+
+/* --- Cost split: what you pay vs. what the insurer pays --------------------------------- */
+.app-calc { justify-self: stretch; display: grid; gap: var(--py-space-2); }
+.app-split { margin: 0; }
+.app-split__bar {
+  display: flex;
+  height: 1rem;
+  overflow: hidden;
+  border-radius: var(--py-radius-pill);
+  background: var(--py-sand-200);
+}
+.app-split__you { background: var(--py-blue-900); }
+.app-split__insurer { background: var(--py-cyan-500); }
+.app-split__you, .app-split__insurer { transition: width 0.6s ease; }
+.app-split__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--py-space-1) var(--py-space-3);
+  margin-top: var(--py-space-1);
+  color: var(--py-blue-900);
+  font-size: var(--py-text-sm);
+}
+.app-split__legend span { display: inline-flex; align-items: center; gap: var(--py-space-1); }
+.app-split__dot { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 50%; }
+.app-split__dot--you { background: var(--py-blue-900); }
+.app-split__dot--insurer { background: var(--py-cyan-500); }
+
+.app-steps { color: var(--py-blue-900); font-size: var(--py-text-sm); }
+.app-steps summary {
+  cursor: pointer;
+  color: var(--py-blue-700);
+  font-weight: var(--py-weight-regular);
+  letter-spacing: var(--py-eyebrow-tracking);
+}
+.stApp .app-steps ol { margin: var(--py-space-1) 0 0; padding-left: var(--py-space-3); line-height: var(--py-line); }
+
+/* --- Translation ---------------------------------------------------------------------- */
+.stApp .st-key-translate_row [data-testid="stWidgetLabel"] p {
+  font-size: var(--py-eyebrow-size);
+  font-weight: var(--py-weight-regular);
+  letter-spacing: var(--py-eyebrow-tracking);
+  text-transform: uppercase;
+  color: var(--py-blue-text-2);
+}
+/* Pills (Streamlit 1.67): role="radio" buttons, the chosen one has aria-checked="true". */
+.stApp .st-key-translate_row button[role="radio"] {
+  min-height: 2.25rem;
+  padding: 0 var(--py-space-3);
+  border: 1px solid var(--py-blue-900);
+  border-radius: var(--py-radius-pill);
+  background: var(--py-white);
+  color: var(--py-blue-900);
+  font-size: var(--py-text-sm);
+}
+.stApp .st-key-translate_row button[role="radio"]:hover { background: var(--py-sand-200); }
+.stApp .st-key-translate_row button[role="radio"][aria-checked="true"] {
+  background: var(--py-blue-900);
+  border-color: var(--py-blue-900);
+  color: var(--py-white);
+}
+.stApp .st-key-translate_row button[role="radio"] * { color: inherit; font-family: var(--py-font-sans); }
+.app-translation {
+  padding: var(--py-space-3);
+  background: var(--py-sand-100);
+  border-left: 4px solid var(--py-cyan-500);
+  border-radius: var(--py-radius-input);
+}
+.stApp .app-translation__text { margin: 0 0 var(--py-space-1); white-space: pre-wrap; color: var(--py-blue-900); line-height: var(--py-line); }
+.stApp .app-translation__note { margin: 0; color: var(--py-blue-text-2); font-size: var(--py-text-sm); }
+
 @media (max-width: 640px) {
   .stApp [data-testid="stMainBlockContainer"] { padding: 0 var(--py-space-2); }
   .app-band--header { border-bottom-right-radius: var(--py-space-4); }
   .stApp [data-testid="stForm"] { padding: var(--py-space-3); }
+  .stApp .app-logo { position: static; display: block; height: 2.75rem; margin-bottom: var(--py-space-2); }
 }
 
 @media (forced-colors: active) {
