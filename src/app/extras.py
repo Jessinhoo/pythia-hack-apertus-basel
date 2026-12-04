@@ -29,6 +29,8 @@ EXAMPLES = {
         "Ich habe eine Rechnung über 1000 Franken und eine Franchise von 300. Was zahle ich?",
         "Was ist der Unterschied zwischen Franchise und Selbstbehalt?",
         "Wie hoch ist der Spitalbeitrag pro Tag?",
+        # Swiss German on purpose: the challenge asks for dialect, and Apertus reads it (04.12.).
+        "Ha e Rächnig vo 1000 Stutz übercho, mini Franchise isch 300. Wieviel mues ich zahle?",
     ),
     "fr": (
         "J'ai une facture de 1000 francs et une franchise de 300. Combien dois-je payer ?",

@@ -33,14 +33,11 @@ LABEL_QUESTION = "Was möchten Sie wissen?"
 PLACEHOLDER = "z. B. Ich habe eine Rechnung über 1000 Franken und eine Franchise von 300. Was zahle ich?"
 BTN_ASK = "Fragen"
 BTN_CLEAR = "Leeren"
-LABEL_AUDIO = "Oder per Sprache fragen"
-LABEL_RECORD = "Frage aufnehmen"
-LABEL_UPLOAD = "Audiodatei hochladen (wav, mp3, m4a)"
+LABEL_RECORD = "Frage sprechen"
 HEARD = "Verstanden"
 STT_LOADING = "Ich höre zu"
 STT_ERROR = "Die Aufnahme konnte nicht verarbeitet werden. Bitte noch einmal aufnehmen oder die Frage tippen."
 STT_EMPTY = "In der Aufnahme war keine Frage zu hören. Bitte noch einmal aufnehmen."
-UPLOAD_TYPES = ["wav", "mp3", "m4a", "ogg", "flac"]
 LOADING = "Apertus antwortet"
 ERROR_LABEL = "Fehler"
 ERROR_TEXT = "Die Antwort konnte nicht erstellt werden."
@@ -341,15 +338,15 @@ def main() -> None:
 
     header()
 
-    with st.form("ask_form", border=True):
+    # Not an st.form: a recorder inside a form would only report on submit, and speech
+    # is the main input, so the microphone sits in the card next to the buttons.
+    with st.container(border=True, key="ask_form"):
         question = st.text_area(LABEL_QUESTION, key="question", height=120, placeholder=PLACEHOLDER)
-        col_ask, col_clear, _ = st.columns([1, 1, 4])
-        asked = col_ask.form_submit_button(BTN_ASK, type="primary")
-        col_clear.form_submit_button(BTN_CLEAR, type="secondary", on_click=_clear)
+        with st.container(horizontal=True, key="ask_row"):
+            asked = st.button(BTN_ASK, type="primary", key="ask")
+            st.button(BTN_CLEAR, type="secondary", key="clear", on_click=_clear)
+            recorded = st.audio_input(LABEL_RECORD, key="recorded", label_visibility="collapsed")
 
-    with st.expander(LABEL_AUDIO, expanded=False):
-        recorded = st.audio_input(LABEL_RECORD, key="recorded")
-        uploaded = st.file_uploader(LABEL_UPLOAD, type=UPLOAD_TYPES, key="uploaded")
 
     heard_slot = st.empty()
     slot = st.empty()
@@ -363,7 +360,7 @@ def main() -> None:
         st.session_state["heard"] = None
         _answer(pending, slot)
 
-    audio = recorded or uploaded
+    audio = recorded  # live dictation only: speech is the input, no file upload
     if audio is not None:
         data = audio.getvalue()
         digest = hashlib.sha256(data).hexdigest()

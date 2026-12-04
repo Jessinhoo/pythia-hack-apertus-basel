@@ -26,7 +26,7 @@ class OffTopicCardTest(unittest.TestCase):
     def test_every_language_has_card_and_examples(self):
         for language in ("de", "fr", "it"):
             self.assertIn(language, extras.OFF_TOPIC)
-            self.assertEqual(len(extras.examples(language)), 3)
+            self.assertGreaterEqual(len(extras.examples(language)), 3)
         self.assertEqual(extras.examples("xx"), extras.EXAMPLES["de"])
 
     def test_examples_are_on_topic(self):
