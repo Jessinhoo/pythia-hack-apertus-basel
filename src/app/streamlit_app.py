@@ -18,7 +18,7 @@ from typing import Any
 
 import streamlit as st
 
-from app import extras, mock
+from app import evaluation, extras, mock
 from core import dialog, pipeline
 from knowledge import store
 
@@ -37,8 +37,15 @@ LABEL_RECORD = "Frage sprechen"
 STT_LOADING = "Ich höre zu"
 STT_ERROR = "Die Aufnahme konnte nicht verarbeitet werden. Bitte noch einmal aufnehmen oder die Frage tippen."
 STT_EMPTY = "In der Aufnahme war keine Frage zu hören. Bitte noch einmal aufnehmen."
-# Shown after a spoken franc amount; the bot computes only after "Fragen" (core.dialog.amount_question).
-AMOUNT_HINT = "Wenn ja, tippen Sie auf «Fragen». Sonst korrigieren Sie den Betrag im Feld."
+# Shown after a spoken franc amount; the bot computes only after "Ja" (core.dialog.amount_question).
+AMOUNT_YES = "Ja, rechnen"
+AMOUNT_NO = "Nein, korrigieren"
+AMOUNT_FIX = "Korrigieren Sie den Betrag oben im Feld und tippen Sie dann auf «Fragen»."
+LABEL_UPLOAD = "Oder Audiodatei hochladen (wav, mp3, m4a)"
+HEARD_NOTE = "Erkannt mit {model} in {seconds} s"
+HEARD_DIGITS = "Zahlwörter in Ziffern umgewandelt"
+VIEW_ASK = "Fragen"
+VIEW_EVAL = "Evaluation"
 LOADING = "Apertus antwortet"
 ERROR_LABEL = "Fehler"
 ERROR_TEXT = "Die Antwort konnte nicht erstellt werden."
@@ -64,6 +71,7 @@ TRANSLATE_LABEL = "Antwort übersetzen"
 TRANSLATING = "Apertus übersetzt"
 TRANSLATION_NOTE = "Übersetzung durch Apertus. Massgebend ist die Antwort oben mit den geprüften Quellen."
 TRANSLATION_FAILED = "Die Übersetzung konnte nicht sicher erstellt werden (Beträge müssen gleich bleiben)."
+AUDIO_TYPES = (".wav", ".mp3", ".m4a", ".ogg", ".flac", ".webm")  # as speech.stt.AUDIO_SUFFIXES
 LOGO = APP_DIR / "assets" / "hack-apertus-logo.svg"
 LOGO_ALT = "Hack Apertus"
 
@@ -247,6 +255,45 @@ def _clear() -> None:
     st.session_state["error"] = False
     st.session_state["translate"] = None
     st.session_state["amount_check"] = None
+    st.session_state["amount_fix"] = False
+    st.session_state["heard"] = None
+
+
+def _amount_yes() -> None:
+    """The heard amounts are right: ask the question as it stands in the field."""
+    st.session_state["pending"] = st.session_state.get("question", "")
+    st.session_state["amount_check"] = None
+
+
+def _amount_no() -> None:
+    st.session_state["amount_check"] = None
+    st.session_state["amount_fix"] = True
+
+
+def amount_check_row(question: str) -> None:
+    """Read-back of a spoken amount with Ja/Nein; nothing is computed before "Ja"."""
+    with st.container(border=True, key="amount_check"):
+        st.html(f'<p class="app-amount__text" role="status">{esc(question)}</p>')
+        with st.container(horizontal=True, key="amount_row"):
+            st.button(AMOUNT_YES, type="primary", key="amount_yes", on_click=_amount_yes)
+            st.button(AMOUNT_NO, type="secondary", key="amount_no", on_click=_amount_no)
+
+
+def model_label(heard: dict[str, Any]) -> str:
+    """Short name of the speech model that was used (STT_MODEL_DE for German, else STT_MODEL)."""
+    name = str(heard.get("model", "")).lower()
+    if "flix" in name:
+        return "Flix (Schweizerdeutsch)"
+    if "gcoli" in name or "swiss-german" in name:
+        return "gcoli (Schweizerdeutsch)"
+    return f"Whisper ({heard.get('language', '?')})"
+
+
+def heard_html(heard: dict[str, Any]) -> str:
+    parts = [HEARD_NOTE.format(model=model_label(heard), seconds=f"{heard.get('latency_ms', 0) / 1000:.1f}")]
+    if heard.get("text_raw") and heard.get("text_raw") != heard.get("text"):
+        parts.append(HEARD_DIGITS)
+    return f'<p class="app-heard">{esc(" · ".join(parts))}</p>'
 
 
 def _use_example(question: str) -> None:
@@ -254,6 +301,8 @@ def _use_example(question: str) -> None:
     st.session_state["question"] = question
     st.session_state["pending"] = question
     st.session_state["amount_check"] = None  # typed example, nothing heard
+    st.session_state["amount_fix"] = False
+    st.session_state["heard"] = None
 
 
 def examples_row(language: str = "de") -> None:
@@ -310,8 +359,8 @@ def _answer(question: str, slot: Any) -> None:
         st.session_state["error"] = False
 
 
-def _transcribe(data: bytes, name: str, slot: Any) -> str | None:
-    """Audio bytes -> question text via Whisper. Shows a notice and returns None on failure."""
+def _transcribe(data: bytes, name: str, slot: Any) -> dict[str, Any] | None:
+    """Audio bytes -> speech.stt result (text with digits, model, latency). Notice and None on failure."""
     from speech import stt  # heavy import, only when audio is used
 
     slot.html(loading_html(STT_LOADING))
@@ -324,12 +373,11 @@ def _transcribe(data: bytes, name: str, slot: Any) -> str | None:
         slot.empty()
         return None
     log.info("STT %s ms, language %s", heard["latency_ms"], heard["language"])
-    text = heard["text"].strip()
-    if not text:
+    if not heard["text"].strip():
         st.warning(STT_EMPTY)
         slot.empty()
         return None
-    return text
+    return heard
 
 
 def main() -> None:
@@ -342,17 +390,29 @@ def main() -> None:
 
     header()
 
+    # Two views: the bot and the measured numbers (?view=evaluation links straight to the second).
+    start = VIEW_EVAL if st.query_params.get("view") == "evaluation" else VIEW_ASK
+    view = st.segmented_control("Ansicht", [VIEW_ASK, VIEW_EVAL], default=start, key="view",
+                                label_visibility="collapsed")
+    if view == VIEW_EVAL:
+        st.html(evaluation.page_html())
+        footer()
+        return
+
     # A finished transcription is put into the question field on the rerun after it, because
     # a widget's value can only be set before the widget is drawn. The user sees and can
     # correct exactly what was understood (Standard German for Swiss German, else fr/it).
     transcript = st.session_state.pop("transcript", None)
     if transcript:
-        st.session_state["question"] = transcript
+        text = transcript["text"].strip()
+        st.session_state["question"] = text
+        st.session_state["heard"] = transcript
+        st.session_state["amount_fix"] = False
         # A heard franc amount is read back once before anything is computed: speech
         # recognition can mishear a number. Without an amount the question is asked at once.
-        st.session_state["amount_check"] = dialog.amount_question(transcript)
+        st.session_state["amount_check"] = dialog.amount_question(text)
         if not st.session_state["amount_check"]:
-            st.session_state["pending"] = transcript
+            st.session_state["pending"] = text
 
     # Not an st.form: a recorder inside a form would only report on submit, and speech
     # is the main input, so the microphone sits in the card next to the buttons.
@@ -363,22 +423,30 @@ def main() -> None:
             st.button(BTN_CLEAR, type="secondary", key="clear", on_click=_clear)
             recorded = st.audio_input(LABEL_RECORD, key=f"recorded_{st.session_state.get('recorder_round', 0)}",
                                       label_visibility="collapsed")
+        # The jury also tests with audio files (CSS workshop, 04.12.).
+        uploaded = st.file_uploader(LABEL_UPLOAD, type=[s.lstrip(".") for s in AUDIO_TYPES],
+                                    key=f"uploaded_{st.session_state.get('recorder_round', 0)}")
+        if st.session_state.get("heard"):
+            st.html(heard_html(st.session_state["heard"]))
 
     amount_check = st.session_state.get("amount_check")
-    if amount_check and not asked:
-        st.info(f"{amount_check} {AMOUNT_HINT}")
+    if asked:
+        st.session_state["amount_check"], st.session_state["amount_fix"] = None, False
+    elif amount_check:
+        amount_check_row(amount_check)
+    elif st.session_state.get("amount_fix"):
+        st.html(f'<p class="app-amount__fix" role="status">{esc(AMOUNT_FIX)}</p>')
 
     slot = st.empty()
 
     if asked and question.strip():
-        st.session_state["amount_check"] = None
         _answer(question.strip(), slot)
 
     pending = st.session_state.pop("pending", None)
     if pending:
         _answer(pending, slot)
 
-    audio = recorded  # live dictation only: speech is the input, no file upload
+    audio = recorded or uploaded
     if audio is not None:
         data = audio.getvalue()
         digest = hashlib.sha256(data).hexdigest()
