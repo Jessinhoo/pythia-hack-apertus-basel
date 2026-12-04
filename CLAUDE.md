@@ -19,13 +19,14 @@
 - Answers to the team: German, Swiss spelling (no "ß", use "ss").
 
 ## Code
-- Model calls only via `core/model.py` (`chat(messages, tools=None)`). No direct API calls elsewhere.
+- Model calls only via `src/core/model.py` (`chat(messages, tools=None)`). No direct API calls elsewhere.
 - Config comes from `.env` (see `.env.example`). Never hard-code keys, URLs with tokens or model secrets.
-- The demo starts with exactly one command: `./scripts/run_demo.sh`. Keep it working.
+- The demo starts with exactly one command: `./src/scripts/run_demo.sh`. Keep it working.
 - Interfaces are defined in `docs/schnittstellen.md`; decisions go to `docs/adr/`.
 
 ## Data and secrets
 - The repo is public.
 - No secrets, tokens or personal data in code, commits, issues, test sets or logs.
-- `data/` holds only public or synthetic data; raw data goes to `data/raw/` (gitignored).
+- Layout follows the Hack Apertus template (HackApertus/basel-css): code in `src/`, challenge data in `data/` (from CSS, do not rename or move), `README.md`, `technical_report.md`, `challenge_description.md`, `LICENSE` at the root.
+- `src/data/docs/` holds only public or synthetic knowledge documents; raw data goes to `src/data/raw/` (gitignored).
 - Check for secrets before every push (gitleaks if installed, otherwise grep).

@@ -13,7 +13,7 @@ How a request enters the system (frontend -> core).
 - **Owner:** Tim
 - **Call:** `core.pipeline.run(question: str, *, small: bool = False) -> dict`
 - **Required fields:** `question` (non-empty string, any language)
-- **Optional:** `small=True` uses the 8B model (`APERTUS_MODEL_SMALL`)
+- **Optional:** `small=True` uses the 8B model (`LLM_NAME_SMALL`)
 - **Example:** `run("Wie hoch ist der Selbstbehalt bei Diebstahl?")`
 
 ---
@@ -27,7 +27,8 @@ What the pipeline returns for every request (core -> frontend / eval / audit log
 
 ```json
 {
-  "status": "answered | abstained | needs_review | error",
+  "status": "answered | abstained | clarify | needs_review | refused | handover | error",
+  "intent": "answer | calculate | no_recommendation | handover | pii_refusal",
   "answer": "text in the user's language",
   "citations": [{"source": "sample_de.md#2", "quote": "verbatim text", "location": "Selbstbehalt"}],
   "language": "de",
@@ -43,6 +44,9 @@ What the pipeline returns for every request (core -> frontend / eval / audit log
   - `answered`: model answered and the verifier confirmed every quote.
   - `abstained`: sources did not contain the answer; nothing is claimed.
   - `needs_review`: model answered, but at least one citation failed the verifier. Show it only flagged, for a human to check.
+  - `clarify`: information is missing (e.g. the Franchise); `answer` holds ONE short question back. (CSS, 04.12.)
+  - `refused`: personal data in the question; fixed reply, no model call, question redacted in the audit log. (CSS, 04.12.)
+  - `handover`: the caller wants a person (or complaint, cancellation, emergency); fixed reply to the customer center. (CSS, 04.12.)
   - `error`: no valid answer (backend down, invalid JSON after one retry, step limit). `answer` holds the reason.
 - **Frontend rule:** only `answered` may be shown as a confirmed answer.
 
@@ -66,9 +70,10 @@ How the model calls tools in `tools/` (via `core/model.py`, `tools=` argument).
 
 - **Owner:** Tim
 - **Tool definition format:** `tools.registry.Tool(name, description, parameters=<JSON Schema>, fn)`; `registry.specs()` gives OpenAI-style specs.
-- **Two modes** (`APERTUS_TOOL_MODE`):
+- **Two modes** (`LLM_TOOL_MODE`):
   - `native`: OpenAI `tool_calls`; results go back as `{"role": "tool", "tool_call_id": …}`.
   - `json`: for endpoints without tool calling. The model replies `{"action": "tool", "name": "…", "arguments": {…}}`; the result goes back as a user message `TOOL_RESULT {…}`.
 - **Call / result format:** `registry.execute(name, arguments) -> {"ok": true, "result": …}` or `{"ok": false, "error": "…"}`
 - **Error handling:** tools never raise; errors go back to the model as `ok: false` so it can retry or abstain. At most 4 tool steps per request.
 - **Example:** `execute("search_knowledge", {"query": "Franchise vol", "k": 2})`
+- **Calculator (CSS, 04.12.):** `calculate_cost_share(costs, franchise, franchise_used=0, selbstbehalt_used=0, person="adult"|"child")` returns parts, totals and an `explanation` with an `id` (`calc#…`). The explanation is citable like a chunk; the verifier checks every CHF amount in an answer against the cited sources.
