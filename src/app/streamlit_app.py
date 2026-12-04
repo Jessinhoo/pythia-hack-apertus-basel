@@ -71,6 +71,7 @@ SEARCHED = "Durchsucht"
 MOCK_TAG = "Mock"
 LIVE_TAG = "Apertus"
 CODE_TAG = "Rechner"  # answer computed and worded in code, no model wording
+TOOL_TAG = "Apertus liest die Beträge · Rechner rechnet"  # Apertus tool call, wording from the calculator
 VERIFIED = "Zitate geprüft"
 REVIEW_LABEL = "Nicht bestätigt"
 REVIEW_TEXT = "Mindestens ein Zitat steht so nicht in den Quellen. Bitte prüfen Sie die Antwort."
@@ -216,6 +217,8 @@ def answer_html(result: dict[str, Any]) -> str:
     seconds = f"{meta.get('latency_ms', 0) / 1000:.1f} s"
     if meta.get("backend") == "mock":
         tag = MOCK_TAG
+    elif meta.get("answer_source") == "apertus_tool":
+        tag = f"{TOOL_TAG} · {seconds}"
     elif meta.get("answer_source") == "code":
         tag = f"{CODE_TAG} · {seconds}"  # be honest: Apertus did not write this answer
     else:

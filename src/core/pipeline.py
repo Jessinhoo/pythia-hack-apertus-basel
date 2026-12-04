@@ -370,6 +370,28 @@ def _prefetch(question: str, sources: dict[str, str], trace: list[dict[str, Any]
     )
 
 
+def _calc_done(intent: str, name: str, result: dict[str, Any], question: str, language: str,
+               calc_calls: list[dict[str, Any]], trace: list[dict[str, Any]]) -> Answer | None:
+    """Answer right after Apertus's calculator call, without a second model call.
+
+    Apertus read the amounts from the question and called the calculator (tool call); when its
+    inputs match what the question states, the calculator result is the answer, worded in code
+    (dialog.result_text). This saves the second Apertus call, about 15 to 20 s on the hosted 70B
+    (live test 04.12.: 25 s per calculation). CALC_WORDING=model in .env restores the old path.
+    """
+    if os.getenv("CALC_WORDING", "code") == "model" or intent != "calculate" or name != "calculate_cost_share":
+        return None
+    if not result.get("ok") or not _model_calc_matches(question, calc_calls):
+        return None
+    from core import dialog  # local import: dialog imports pipeline
+
+    calc = result["result"]
+    trace.append({"step": "code", "worded": "calculator result after Apertus tool call"})
+    return Answer(status="answered", answer=dialog.result_text(calc, language),
+                  citations=[Citation(source=calc["id"], quote=calc["explanation"], location="Rechner")],
+                  language=language)
+
+
 def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> dict[str, Any]:
     """Answer `question` and return the standard output (docs/schnittstellen.md, section 2)."""
     started = time.perf_counter()
@@ -443,6 +465,10 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
                     _collect_sources(result, sources)
                     trace.append({"step": step, "tool": name, "arguments": call["function"].get("arguments"), "ok": result["ok"]})
                     messages.append({"role": "tool", "tool_call_id": call.get("id", ""), "content": json.dumps(result, ensure_ascii=False)})
+                    done = _calc_done(intent, name, result, question, language, calc_calls, trace)
+                    if done is not None:
+                        answer, answer_source = done, "apertus_tool"
+                        break
                 if answer is not None:
                     break
                 continue
@@ -464,6 +490,10 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
                     _collect_sources(result, sources)
                     trace.append({"step": step, "tool": name, "arguments": data.get("arguments"), "ok": result["ok"]})
                     messages.append({"role": "user", "content": "TOOL_RESULT " + json.dumps(result, ensure_ascii=False)})
+                    done = _calc_done(intent, name, result, question, language, calc_calls, trace)
+                    if done is not None:
+                        answer, answer_source = done, "apertus_tool"
+                        break
                     continue
                 answer = answer_from_dict(data)
                 if _needs_calculator(intent, answer, sources):
