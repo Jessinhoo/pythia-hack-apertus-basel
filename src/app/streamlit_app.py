@@ -33,14 +33,10 @@ LABEL_QUESTION = "Was möchten Sie wissen?"
 PLACEHOLDER = "z. B. Ich habe eine Rechnung über 1000 Franken und eine Franchise von 300. Was zahle ich?"
 BTN_ASK = "Fragen"
 BTN_CLEAR = "Leeren"
-LABEL_AUDIO = "Oder per Sprache fragen"
-LABEL_RECORD = "Frage aufnehmen"
-LABEL_UPLOAD = "Audiodatei hochladen (wav, mp3, m4a)"
-HEARD = "Verstanden"
+LABEL_RECORD = "Frage sprechen"
 STT_LOADING = "Ich höre zu"
 STT_ERROR = "Die Aufnahme konnte nicht verarbeitet werden. Bitte noch einmal aufnehmen oder die Frage tippen."
 STT_EMPTY = "In der Aufnahme war keine Frage zu hören. Bitte noch einmal aufnehmen."
-UPLOAD_TYPES = ["wav", "mp3", "m4a", "ogg", "flac"]
 LOADING = "Apertus antwortet"
 ERROR_LABEL = "Fehler"
 ERROR_TEXT = "Die Antwort konnte nicht erstellt werden."
@@ -244,7 +240,6 @@ def _clear() -> None:
     st.session_state["question"] = ""
     st.session_state["result"] = None
     st.session_state["error"] = False
-    st.session_state["heard"] = None
     st.session_state["translate"] = None
 
 
@@ -337,33 +332,36 @@ def main() -> None:
 
     st.session_state.setdefault("result", None)
     st.session_state.setdefault("error", False)
-    st.session_state.setdefault("heard", None)
 
     header()
 
-    with st.form("ask_form", border=True):
+    # A finished transcription is put into the question field on the rerun after it, because
+    # a widget's value can only be set before the widget is drawn. The user sees and can
+    # correct exactly what was understood (Standard German for Swiss German, else fr/it).
+    transcript = st.session_state.pop("transcript", None)
+    if transcript:
+        st.session_state["question"] = transcript
+        st.session_state["pending"] = transcript
+
+    # Not an st.form: a recorder inside a form would only report on submit, and speech
+    # is the main input, so the microphone sits in the card next to the buttons.
+    with st.container(border=True, key="ask_form"):
         question = st.text_area(LABEL_QUESTION, key="question", height=120, placeholder=PLACEHOLDER)
-        col_ask, col_clear, _ = st.columns([1, 1, 4])
-        asked = col_ask.form_submit_button(BTN_ASK, type="primary")
-        col_clear.form_submit_button(BTN_CLEAR, type="secondary", on_click=_clear)
+        with st.container(horizontal=True, key="ask_row"):
+            asked = st.button(BTN_ASK, type="primary", key="ask")
+            st.button(BTN_CLEAR, type="secondary", key="clear", on_click=_clear)
+            recorded = st.audio_input(LABEL_RECORD, key="recorded", label_visibility="collapsed")
 
-    with st.expander(LABEL_AUDIO, expanded=False):
-        recorded = st.audio_input(LABEL_RECORD, key="recorded")
-        uploaded = st.file_uploader(LABEL_UPLOAD, type=UPLOAD_TYPES, key="uploaded")
-
-    heard_slot = st.empty()
     slot = st.empty()
 
     if asked and question.strip():
-        st.session_state["heard"] = None
         _answer(question.strip(), slot)
 
     pending = st.session_state.pop("pending", None)
     if pending:
-        st.session_state["heard"] = None
         _answer(pending, slot)
 
-    audio = recorded or uploaded
+    audio = recorded  # live dictation only: speech is the input, no file upload
     if audio is not None:
         data = audio.getvalue()
         digest = hashlib.sha256(data).hexdigest()
@@ -371,12 +369,9 @@ def main() -> None:
         if digest != st.session_state.get("audio_digest"):
             st.session_state["audio_digest"] = digest
             heard = _transcribe(data, audio.name, slot)
-            st.session_state["heard"] = heard
             if heard:
-                _answer(heard, slot)
-
-    if st.session_state.get("heard"):
-        heard_slot.html(f'<p class="app-heard"><strong>{esc(HEARD)}:</strong> «{esc(st.session_state["heard"])}»</p>')
+                st.session_state["transcript"] = heard
+                st.rerun()  # draw the field with the transcript, then answer it (see above)
 
     # Preview a state without typing: ?state=loading | error | answer | review | abstained | offtopic
     preview = st.query_params.get("state")

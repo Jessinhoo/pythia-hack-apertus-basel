@@ -80,7 +80,7 @@
 .stApp .app-band--footer p { margin: 0; color: inherit; font: inherit; }
 
 /* --- Question card (css.ch premium calculator: white card, soft shadow, quiet field) */
-.stApp [data-testid="stForm"] {
+.stApp .st-key-ask_form {
   position: relative;
   z-index: 2;                                  /* above the header band it overlaps */
   margin-top: calc(-1 * var(--py-space-6));
@@ -90,20 +90,22 @@
   box-shadow: var(--py-shadow);
   padding: var(--py-space-4);
 }
-.stApp [data-testid="stForm"] [data-testid="stVerticalBlock"] { gap: var(--py-space-3); }
+.stApp .st-key-ask_form { gap: var(--py-space-3); }
 .stApp [data-testid="stWidgetLabel"] p {
   margin-bottom: var(--py-space-1);
   color: var(--py-blue-900);
-  font-size: 1.75rem;
+  font-size: var(--py-text-base);
   font-weight: var(--py-weight-light);
   line-height: 1.3;
 }
 
-/* Streamlit sizes the form block to 100% of a height it measured before this theme
-   (label and padding changed), so the field and the buttons were clipped (seen 04.12.).
-   Let the form, its block and the text area's container grow with their content. */
-.stApp [data-testid="stForm"] { height: auto !important; }
-.stApp [data-testid="stForm"] > [data-testid="stVerticalBlock"] { height: auto !important; flex: none !important; }
+/* Only the main question gets the large label; the audio labels stay at body size. */
+.stApp [data-testid="stTextArea"] [data-testid="stWidgetLabel"] p { font-size: 1.75rem; }
+
+/* Streamlit sizes the card block to a height it measured before this theme (label and
+   padding changed), so the field and the buttons were clipped (seen 04.12.).
+   Let the card and the text area's container grow with their content. */
+.stApp .st-key-ask_form { height: auto !important; flex: none !important; }
 .stApp [data-testid="stElementContainer"]:has(> [data-testid="stTextArea"]) {
   height: auto !important;
   overflow: visible !important;
@@ -140,8 +142,11 @@
 /* Streamlit's English "Press ⌘+Enter to submit form" hint: hidden, the button is labelled. */
 .stApp [data-testid="InputInstructions"] { display: none; }
 
-.stApp [data-testid="stForm"] [data-testid="stHorizontalBlock"] { gap: var(--py-space-2); flex-wrap: wrap; }
-.stApp [data-testid="stForm"] [data-testid="stColumn"] { flex: 0 0 auto; width: auto; min-width: 0; }
+/* Button row: Fragen, Leeren and the microphone (main input) on one line; the recorder
+   takes the rest of the width and wraps below the buttons on narrow screens. */
+.stApp .st-key-ask_row { gap: var(--py-space-2); flex-wrap: wrap; align-items: center; }
+.stApp .st-key-ask_row > :is(.st-key-ask, .st-key-clear) { flex: 0 0 auto; width: auto; }
+.stApp .st-key-ask_row > .st-key-recorded { flex: 1 1 16rem; min-width: 14rem; width: auto; }
 
 /* --- Buttons: pill, small caps (css.ch c-btn) -------------------------------- */
 .stApp [data-testid^="stBaseButton-"] {
@@ -156,7 +161,10 @@
   text-transform: uppercase;
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
-.stApp [data-testid^="stBaseButton-"] * { color: inherit; font: inherit; letter-spacing: inherit; }
+.stApp [data-testid^="stBaseButton-"] * { color: inherit; letter-spacing: inherit; }
+/* font only on text, never on the Material icon span: font: inherit turned the icon
+   ligature into the word "upload" (file uploader, seen 04.12.). */
+.stApp [data-testid^="stBaseButton-"] *:not([data-testid="stIconMaterial"]) { font: inherit; }
 
 .stApp [data-testid^="stBaseButton-primary"],
 .stApp [data-testid^="stBaseButton-primary"]:focus {
@@ -263,7 +271,6 @@
 .stApp .app-review p { margin: 0; color: inherit; font-size: var(--py-text-sm); }
 
 /* Loading: text label plus progress bar, never a spinner alone. */
-.stApp .app-heard { margin: 0 0 var(--py-space-2); font-size: var(--py-text-base); }
 .stApp .app-loading p { margin: 0 0 var(--py-space-2); font-size: var(--py-text-base); }
 .app-progress { position: relative; height: 0.25rem; overflow: hidden; border-radius: var(--py-radius-pill); background: var(--py-sand-200); }
 .app-progress__bar {
@@ -303,16 +310,17 @@
 .stApp .app-error p:last-child { margin-bottom: 0; }
 
 /* --- Event logo in the header ---------------------------------------------------- */
-.app-band--header { position: relative; }
-/* Colour logo for light backgrounds (media kit rule), so it sits on a white badge
+/* Centred header: the event logo sits large above the title, so the jury sees it first.
+   Colour logo for light backgrounds (media kit rule), so it sits on a white badge
    whose padding keeps the clear space. */
+.app-band--header { position: relative; text-align: center; }
+.stApp .app-band--header .app-lead { margin-inline: auto; }
 .stApp .app-logo {
-  position: absolute;
-  top: var(--py-space-4);
-  right: calc(50vw - 50% + var(--py-space-2));
-  height: 3.25rem;
+  display: block;
+  height: 5.5rem;
   width: auto;
-  padding: var(--py-space-1) var(--py-space-2);
+  margin: 0 auto var(--py-space-4);
+  padding: var(--py-space-2) var(--py-space-3);
   background: var(--py-white);
   border-radius: var(--py-radius-card);
   box-shadow: var(--py-shadow);
@@ -435,11 +443,41 @@
 @media (max-width: 640px) {
   .stApp [data-testid="stMainBlockContainer"] { padding: 0 var(--py-space-2); }
   .app-band--header { border-bottom-right-radius: var(--py-space-4); }
-  .stApp [data-testid="stForm"] { padding: var(--py-space-3); }
-  .stApp .app-logo { position: static; display: block; height: 2.75rem; margin-bottom: var(--py-space-2); }
+  .stApp .st-key-ask_form { padding: var(--py-space-3); }
+  .stApp .app-logo { height: 4rem; margin-bottom: var(--py-space-3); }
 }
 
 @media (forced-colors: active) {
   :focus-visible,
   .stApp [data-testid="stTextAreaRootElement"]:focus-within { outline: 2px solid CanvasText; outline-offset: 2px; }
+}
+
+/* Recorder next to the buttons: the microphone is the main input, so it is drawn in brand
+   blue on the sand surface instead of Streamlit's pale grey (hard to notice, 04.12.). */
+.stApp .st-key-recorded [data-testid="stAudioInput"] > div { background: var(--py-sand-100); border-color: var(--py-gray-200); }
+/* The record button is a filled round button, so it reads as "press here" (04.12.: users
+   thought the microphone starts by itself when they press Fragen). */
+.stApp .st-key-recorded [data-testid="stAudioInputActionButton"] {
+  flex: 0 0 2.75rem;
+  width: 2.75rem;
+  min-width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--py-blue-900);
+  color: var(--py-white);
+}
+.stApp .st-key-recorded [data-testid="stAudioInputActionButton"]:hover { background: var(--py-blue-700); color: var(--py-white); }
+.stApp .st-key-recorded [data-testid="stAudioInputActionButton"]:focus-visible { box-shadow: var(--py-focus-ring); }
+.stApp .st-key-recorded [data-testid="stAudioInputActionButton"] svg { width: 1.5rem; height: 1.5rem; }
+/* Before the first recording Streamlit shows a dotted placeholder where the waveform will
+   be; replace the dots with an instruction. The placeholder is gone while recording. */
+.stApp .st-key-recorded div:has(+ [data-testid="stAudioInputWaveSurfer"]) > * { display: none; }
+.stApp .st-key-recorded div:has(+ [data-testid="stAudioInputWaveSurfer"])::before {
+  content: "Mikrofon antippen und fragen";
+  white-space: nowrap;
+  color: var(--py-blue-900);
+  font-family: var(--py-font-sans);
+  font-size: var(--py-text-base);
+  font-weight: var(--py-weight-regular);
 }

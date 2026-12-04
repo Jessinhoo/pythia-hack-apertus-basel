@@ -116,8 +116,8 @@ cd src
 ../.venv/bin/python -m eval.stt_testset                        # all 10 CSS audios -> eval/stt_results.jsonl
 ```
 
-In the app, "Oder per Sprache fragen" takes a microphone recording (`st.audio_input`, needs HTTPS on a phone)
-or an uploaded file (wav, mp3, m4a, ogg, flac, max. 10 MB). The audio goes to a temporary file that is
+In the app, the microphone next to "Fragen" takes a live recording (`st.audio_input`, needs HTTPS on a
+phone); there is no file upload, speech is the input. The audio goes to a temporary file that is
 deleted right after decoding (`speech.stt.transcribe_bytes`); the transcript is shown as "Verstanden: ...".
 
 ## Hosting (stage 2)
