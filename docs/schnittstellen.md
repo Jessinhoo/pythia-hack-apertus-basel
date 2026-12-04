@@ -57,7 +57,9 @@ What the pipeline returns for every request (core -> frontend / eval / audit log
   - `needs_review`: model answered, but at least one citation failed the verifier. Show it only flagged, for a human to check.
   - `clarify`: information is missing (e.g. the Franchise); `answer` holds ONE short question back. (CSS, 04.12.)
   - `refused`: personal data in the question; fixed reply, no model call; the question is never logged (section 5). (CSS, 04.12.)
-  - `handover`: the caller wants a person (or complaint, cancellation, emergency); fixed reply to the customer center. (CSS, 04.12.)
+  - `handover`: the caller wants a person (or complaint, cancellation, emergency); reply and channel from the rule table in `core/handover.py` (T5): emergency 144 plus 24/7 medical line, medical question, written request, contract or premium, wants a person, general question (priminfo). (CSS, 04.12.)
+- **`handover` field:** `null`, or for `handover` and `refused`: `{"reason", "channel", "contact", "summary"}`; `summary` is for the person who takes over and never contains personal data (PII patterns and long digit runs removed; for `personal_data` only the topic). The audit log keeps only `handover_reason`. (T5)
+- **`ai_notice` (dialog only):** AI notice in the caller's language with the first reply of a session, `null` afterwards; the frontend shows it above the answer. (T5)
   - `error`: no valid answer (backend down, invalid JSON after one retry, step limit). `answer` holds the reason.
 - **Frontend rule:** only `answered` may be shown as a confirmed answer.
 

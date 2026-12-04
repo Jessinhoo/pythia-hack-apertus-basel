@@ -36,7 +36,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-from core import intents, model, pipeline
+from core import handover, intents, model, pipeline
 from core.schemas import Answer, Citation
 from core.verifier import verify
 from tools import calculator, registry
@@ -151,6 +151,7 @@ class Session:
     awaiting_confirmation: bool = False
     asked_slot: str | None = None  # slot asked in the previous turn
     last_filled: str | None = None  # target of an unlabeled correction ("nein, 300")
+    noticed: bool = False  # the AI notice was sent with the first reply
 
     def public_slots(self) -> dict[str, Any]:
         return {name: self.slots.get(name) for name in SLOTS}
@@ -411,4 +412,8 @@ def _with_session(output: dict[str, Any], session: Session) -> dict[str, Any]:
     output["session_id"] = session.session_id
     output["slots"] = session.public_slots()
     output.setdefault("needs_confirmation", session.awaiting_confirmation and output.get("status") == "clarify")
+    output.setdefault("handover", None)
+    # AI notice (T5): with the first reply of a session only; the frontend shows it above the answer.
+    output["ai_notice"] = None if session.noticed else handover.AI_NOTICE.get(output.get("language"), handover.AI_NOTICE["de"])
+    session.noticed = True
     return output

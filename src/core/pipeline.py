@@ -27,7 +27,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from core import intents, model
+from core import handover, intents, model
 from core.jsonout import JSONExtractError, extract_json
 from core.schemas import Answer, Citation, SchemaError, answer_from_dict
 from core.verifier import amounts, numbers, verify
@@ -100,6 +100,7 @@ def audit_record(output: dict[str, Any], source_ids: Any = ()) -> dict[str, Any]
         "run_id": meta.get("run_id"),
         "intent": output.get("intent"),
         "status": output.get("status"),
+        "handover_reason": (output.get("handover") or {}).get("reason"),
         "language": output.get("language"),
         "sources": sorted({_log_source_id(str(s)) for s in source_ids}),
         "verification": {
@@ -389,6 +390,7 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
     output = {
         **answer.to_dict(),
         "verification": verification,
+        "handover": None,
         "meta": {
             "run_id": run_id,
             "backend": model.mode(),
@@ -405,9 +407,12 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
 def _fixed(question: str, intent: str, language: str, run_id: str, started: float, small: bool) -> dict[str, Any]:
     """Answer guarded intents in code, without a model call."""
     status = "refused" if intent == "pii_refusal" else "handover"
-    answer = Answer(status=status, answer=intents.FIXED_REPLIES[intent][language], language=language, intent=intent)
+    grund = "personal_data" if intent == "pii_refusal" else (handover.reason(question) or "advisor")
+    case = handover.uebergabe(grund, question, language)
+    answer = Answer(status=status, answer=case.pop("reply"), language=language, intent=intent)
     output = {
         **answer.to_dict(),
+        "handover": case,
         "verification": {"passed": True, "checked": 0, "failures": []},
         "meta": {
             "run_id": run_id,

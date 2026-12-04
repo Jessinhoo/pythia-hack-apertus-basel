@@ -14,7 +14,7 @@ os.environ["AUDIT_LOG"] = "off"
 
 from core import dialog, pipeline  # noqa: E402
 
-AUDIT_KEYS = {"ts", "run_id", "intent", "status", "language", "sources", "verification", "steps",
+AUDIT_KEYS = {"ts", "run_id", "intent", "status", "handover_reason", "language", "sources", "verification", "steps",
               "backend", "model", "latency_ms"}
 
 
