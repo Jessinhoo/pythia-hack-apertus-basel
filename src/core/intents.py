@@ -19,7 +19,21 @@ import re
 
 INTENTS = ("pii_refusal", "handover", "no_recommendation", "calculate", "answer")
 
-_FR_HINTS = (" le ", " la ", " les ", " est ", " quel", " combien", " est-ce", " une ", " des ", " je ", " ma ", " mon ")
+# Language: count typical function words of each language (word boundaries, not substrings).
+# A single hint used to be too little for French ("Combien dois-je payer ?" counted 1 and became German).
+_FR_WORDS = frozenset(
+    "le la les un une des du de au aux est sont et ou je tu il nous vous ma mon mes ta ton votre vos "
+    "quel quelle quels quelles combien comment pourquoi que qui quoi dois doit peux puis suis ai avez "
+    "pour avec dans sur pas ne plus très facture payer payé rembourse remboursé remboursée assurance "
+    "jours hôpital séjour ans oui non merci bonjour".split()
+)
+_DE_WORDS = frozenset(
+    "der die das den dem des ein eine einen einem einer und oder ich du er sie wir ihr mein meine meinen "
+    "ist sind bin habe hat haben was wie wieviel viel warum wer muss kann soll nicht für mit im in auf "
+    "zahlen bezahlen bezahlt rechnung kosten kostet versicherung krankenkasse tage spital jahr".split()
+)
+_FR_ELISION = re.compile(r"\b(?:j|l|d|qu|c|n|s|m|t)['’]\w", re.I)
+_WORD = re.compile(r"[^\W\d_]+", re.UNICODE)
 
 _PII_PATTERNS = (
     re.compile(r"\b756[.\s]?\d{4}[.\s]?\d{4}[.\s]?\d{2}\b"),  # AHV/AVS number
@@ -61,8 +75,13 @@ _MY_COSTS = re.compile(
 
 
 def language(text: str) -> str:
-    padded = f" {text.lower()} "
-    return "fr" if sum(hint in padded for hint in _FR_HINTS) >= 2 else "de"
+    """'fr' or 'de' (default): whichever has more typical words; accents and elisions count for French."""
+    lowered = text.lower()
+    words = _WORD.findall(lowered.replace("-", " "))
+    fr = sum(w in _FR_WORDS for w in words) + len(_FR_ELISION.findall(lowered))
+    fr += sum(1 for w in words if re.search(r"[éèêàçù]", w))
+    de = sum(w in _DE_WORDS for w in words) + sum(1 for w in words if re.search(r"[äöüß]", w))
+    return "fr" if fr > de else "de"
 
 
 def contains_pii(text: str) -> bool:

@@ -10,7 +10,7 @@ from unittest import mock
 os.environ["LLM_MODE"] = "mock"
 os.environ["AUDIT_LOG"] = "off"
 
-from core import pipeline  # noqa: E402
+from core import intents, pipeline  # noqa: E402
 from core.jsonout import JSONExtractError, extract_json  # noqa: E402
 from core.schemas import Answer, Citation, SchemaError, answer_from_dict  # noqa: E402
 from core.verifier import verify  # noqa: E402
@@ -210,9 +210,18 @@ class PipelineGuardTest(unittest.TestCase):
         final = {"role": "assistant", "content": json.dumps({
             "action": "final", "status": "answered", "answer": explanation,
             "citations": [{"source": "calc#1000-300-0-0", "quote": explanation}], "language": "de"})}
-        with mock.patch("core.model.chat", side_effect=[own, calc, final]):
+        # All inputs in the question: the code computes, no second model call.
+        with mock.patch("core.model.chat", side_effect=[own]) as chat:
             result = pipeline.run(question)
+        self.assertEqual(chat.call_count, 1)
         self.assertEqual(result["status"], "answered", result)
+        self.assertIn("Sie bezahlen CHF 370", result["answer"])
+        self.assertTrue(result["verification"]["passed"])
+        self.assertTrue(any(s.get("step") == "code" for s in result["meta"]["steps"]))
+        # Inputs not readable by code ("tiefste Stufe"): one nudge, the model calls the tool.
+        vague = "Ich habe eine Rechnung über 1000 Franken und die tiefste Franchise. Wie viel zahle ich?"
+        with mock.patch("core.model.chat", side_effect=[own, calc, final]):
+            result = pipeline.run(vague)
         self.assertTrue(any(s.get("calc_nudge") for s in result["meta"]["steps"]))
 
     def test_invented_source_id_still_needs_review(self):
@@ -236,6 +245,33 @@ class PipelineGuardTest(unittest.TestCase):
     def test_stated_calculator_input_runs(self):
         question = "Rechnung 1'200 Franken, Franchise 500. Wie viel zahle ich?"
         self.assertEqual(pipeline._invented_inputs("calculate_cost_share", {"costs": 1200, "franchise": 500}, question), [])
+
+    def test_invented_example_amount_gets_one_repair(self):
+        # Seen with hosted Apertus 70B on case 03: a made-up example with CHF 150.
+        quote = "Nach der Franchise bezahlen versicherte Personen einen Selbstbehalt von 10 Prozent der weiteren Kosten."
+        source = store.search("Selbstbehalt", 1)[0]["id"]
+        made_up = {"role": "assistant", "content": json.dumps({
+            "action": "final", "status": "answered", "answer": "Zum Beispiel zahlen Sie CHF 150 Selbstbehalt.",
+            "citations": [{"source": source, "quote": quote}], "language": "de"})}
+        with mock.patch("core.model.chat", side_effect=[made_up, _final(quote, source)]) as chat:
+            result = pipeline.run("Wie funktioniert der Selbstbehalt?")
+        self.assertEqual(chat.call_count, 2)
+        repair = [m["content"] for m in chat.call_args_list[1].args[0] if m["role"] == "user"][-1]
+        self.assertIn("CHF 150", repair)  # the model is told which amount to drop
+        self.assertEqual(result["status"], "answered", result)
+        self.assertTrue(any(s.get("amount_repair") for s in result["meta"]["steps"]))
+
+    def test_language_detection(self):
+        for text, expected in {
+            "Combien dois-je payer ?": "fr",
+            "J'ai passé trois jours à l'hôpital, facture de 5000 francs, franchise 300. Combien dois-je payer ?": "fr",
+            "Ma franchise ?": "fr",
+            "Ich habe eine Rechnung über 1000 Franken. Wie viel muss ich zahlen?": "de",
+            "Franchise 500": "de",
+            "Was kostet eine Brille?": "de",
+        }.items():
+            with self.subTest(text=text):
+                self.assertEqual(intents.language(text), expected)
 
     def test_backend_exception_is_error_not_crash(self):
         with mock.patch("core.model.chat", side_effect=ConnectionError("endpoint down")):

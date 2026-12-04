@@ -291,12 +291,7 @@ def _answer(session: Session, language: str) -> dict[str, Any]:
 
     calc = result["result"]
     explanation = calc["explanation"]
-    # Every amount in the text also appears in the explanation, so the verifier can check it.
-    text = TEXT[language]["result"].format(
-        customer=_fmt(calc["customer_total"]), insurer=_fmt(calc["insurer_total"]), explanation=explanation,
-        franchise_part=_fmt(calc["franchise_part"]), selbstbehalt_part=_fmt(calc["selbstbehalt_part"]),
-        hospital_fr=(f" + contribution hospitalière CHF {_fmt(calc['spitalbeitrag_part'])}"
-                     if calc["spitalbeitrag_part"] else ""))
+    text = result_text(calc, language)
     answer = Answer(
         status="answered",
         answer=text,
@@ -312,6 +307,26 @@ def _answer(session: Session, language: str) -> dict[str, Any]:
 
 
 # --- Output -----------------------------------------------------------------------
+
+def result_text(calc: dict[str, Any], language: str) -> str:
+    """Answer text for a calculator result; every amount also appears in its explanation (verifier)."""
+    return TEXT[language]["result"].format(
+        customer=_fmt(calc["customer_total"]), insurer=_fmt(calc["insurer_total"]), explanation=calc["explanation"],
+        franchise_part=_fmt(calc["franchise_part"]), selbstbehalt_part=_fmt(calc["selbstbehalt_part"]),
+        hospital_fr=(f" + contribution hospitalière CHF {_fmt(calc['spitalbeitrag_part'])}"
+                     if calc["spitalbeitrag_part"] else ""))
+
+
+def calculator_arguments(text: str) -> dict[str, Any] | None:
+    """Calculator arguments stated in `text` itself, or None if bill or Franchise is missing."""
+    found, _ = extract(text)
+    if any(slot not in found for slot in REQUIRED):
+        return None
+    arguments = {slot: found[slot] for slot in REQUIRED}
+    for slot in ("franchise_used", "selbstbehalt_used", "hospital_days", "person"):
+        arguments[slot] = found.get(slot, DEFAULTS[slot])
+    return arguments
+
 
 def _fmt(value: float) -> str:
     return f"{float(value):.2f}".removesuffix(".00")
