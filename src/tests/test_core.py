@@ -321,10 +321,23 @@ class DirectCalculationTest(unittest.TestCase):
             "citations": [{"source": source, "quote": explanation}], "language": "de"})}
         return [calc, final]
 
-    def test_apertus_calls_calculator_and_writes_answer(self):
+    def test_apertus_reads_amounts_and_calculator_answers_in_one_call(self):
         question = "Ich war 3 Tage im Spital, die Rechnung beträgt 2000 Franken, meine Franchise ist 300. Wie viel zahle ich?"
         replies = self._calc_then_final({"costs": 2000, "franchise": 300, "hospital_days": 3}, 2000, 300, 3)
         with mock.patch("core.model.chat", side_effect=replies) as chat:
+            result = pipeline.run(question)
+        self.assertEqual(chat.call_count, 1)  # Apertus tool call only, no second call for the wording
+        self.assertEqual(result["status"], "answered", result)
+        self.assertEqual(result["meta"]["answer_source"], "apertus_tool")
+        self.assertTrue(result["verification"]["passed"])
+        self.assertIn("515", result["answer"])
+        self.assertTrue(result["citations"][0]["source"].startswith("calc#"))
+
+    def test_apertus_calls_calculator_and_writes_answer(self):
+        question = "Ich war 3 Tage im Spital, die Rechnung beträgt 2000 Franken, meine Franchise ist 300. Wie viel zahle ich?"
+        replies = self._calc_then_final({"costs": 2000, "franchise": 300, "hospital_days": 3}, 2000, 300, 3)
+        with mock.patch.dict("os.environ", {"CALC_WORDING": "model"}), \
+                mock.patch("core.model.chat", side_effect=replies) as chat:
             result = pipeline.run(question)
         self.assertEqual(chat.call_count, 2)
         self.assertEqual(result["status"], "answered", result)
