@@ -1,0 +1,11 @@
+system,dialect,sentences,wer,wer_spelled,wer_no_numbers,sentences_no_numbers,mean_latency_ms
+baseline,be,50,0.214,0.255,0.233,34,4117
+baseline,bs,50,0.235,0.278,0.243,34,4138
+baseline,lu,50,0.346,0.386,0.339,34,4076
+baseline,vs,50,0.359,0.404,0.376,34,4083
+baseline,all,200,0.288,0.33,0.298,136,4104
+finetune,be,50,0.255,0.212,0.208,34,4193
+finetune,bs,50,0.258,0.215,0.233,34,4224
+finetune,lu,50,0.381,0.34,0.324,34,4124
+finetune,vs,50,0.354,0.309,0.304,34,4174
+finetune,all,200,0.312,0.269,0.267,136,4179

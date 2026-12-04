@@ -266,18 +266,25 @@ def score(manifest: list[dict], hyps: dict[str, list[dict]]) -> list[dict]:
             hyp_words = words(hyp["hypothesis"])
             ref_digits = words(ref["reference_de"])
             ref_spelled = words(ref["reference_de_spelled"] or ref["reference_de"])
+            # No number in the reference: digits vs. spelled-out numbers cannot distort the WER.
+            no_numbers = ref_digits == ref_spelled
             for key in ((name, hyp["dialect"]), (name, "all")):
-                t = totals.setdefault(key, [0, 0, 0, 0, 0, 0.0])
+                t = totals.setdefault(key, [0, 0, 0, 0, 0, 0.0, 0, 0, 0])
                 t[0] += word_errors(ref_digits, hyp_words)
                 t[1] += len(ref_digits)
                 t[2] += word_errors(ref_spelled, hyp_words)
                 t[3] += len(ref_spelled)
                 t[4] += 1
                 t[5] += float(hyp.get("latency_ms") or 0)
+                if no_numbers:
+                    t[6] += word_errors(ref_digits, hyp_words)
+                    t[7] += len(ref_digits)
+                    t[8] += 1
     return [
         {"system": name, "dialect": dialect, "sentences": int(t[4]),
          "wer": round(t[0] / max(t[1], 1), 3),
          "wer_spelled": round(t[2] / max(t[3], 1), 3),
+         "wer_no_numbers": round(t[6] / max(t[7], 1), 3), "sentences_no_numbers": int(t[8]),
          "mean_latency_ms": round(t[5] / max(t[4], 1))}
         for (name, dialect), t in sorted(totals.items(), key=lambda kv: (kv[0][0], kv[0][1] == "all", kv[0][1]))
     ]
@@ -290,11 +297,14 @@ def cmd_score(args: argparse.Namespace) -> None:
         name, _, path = item.partition("=")
         hyps[name] = read_csv(Path(path) if path else RAW / f"hyp_{name}.csv")
     rows = score(manifest, hyps)
-    write_csv(args.out, rows, ["system", "dialect", "sentences", "wer", "wer_spelled", "mean_latency_ms"])
-    print(f"{'system':<12}{'dialect':<9}{'n':>4}{'WER':>8}{'(spelled)':>11}{'ms':>8}")
+    write_csv(args.out, rows, ["system", "dialect", "sentences", "wer", "wer_spelled", "wer_no_numbers",
+                               "sentences_no_numbers", "mean_latency_ms"])
+    print(f"{'system':<12}{'dialect':<9}{'n':>4}{'WER':>8}{'(spelled)':>11}{'no numbers':>12}{'ms':>8}")
     for r in rows:
         print(f"{r['system']:<12}{r['dialect']:<9}{r['sentences']:>4}{r['wer']:>8.1%}"
-              f"{'(' + format(r['wer_spelled'], '.1%') + ')':>11}{r['mean_latency_ms']:>8}")
+              f"{'(' + format(r['wer_spelled'], '.1%') + ')':>11}"
+              f"{format(r['wer_no_numbers'], '.1%') + ' n=' + str(r['sentences_no_numbers']):>12}"
+              f"{r['mean_latency_ms']:>8}")
     print(f"-> {args.out}")
 
 

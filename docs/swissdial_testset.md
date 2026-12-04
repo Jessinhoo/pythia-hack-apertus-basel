@@ -109,13 +109,58 @@ fine-tune wins: detect the language and use the base model for French.
 Optional third candidate: `openai/whisper-large-v3` (no turbo). According to its model card almost as
 good as the fine-tune, but about twice as slow. Latency matters for the live demo.
 
+### Result (04.12.2026, set B)
+
+Manifest with `--same-ids` (the same 50 sentences in every dialect: 23 insurance, 14 medicine,
+8 numbers, 5 random), faster-whisper int8 on CPU (Apple M5 Pro), beam 5, language `de`.
+
+| Dialect | Baseline WER | Fine-tune WER | Baseline, no numbers | Fine-tune, no numbers |
+|---|---|---|---|---|
+| Bern (`be`) | 21.4 % | 25.5 % | 23.3 % | **20.8 %** |
+| Basel (`bs`) | 23.5 % | 25.8 % | 24.3 % | **23.3 %** |
+| Innerschweiz (`lu`) | 34.6 % | 38.1 % | 33.9 % | **32.4 %** |
+| Wallis (`vs`) | 35.9 % | 35.4 % | 37.6 % | **30.4 %** |
+| All (200 / 136 sentences) | 28.8 % | 31.2 % | 29.8 % | **26.7 %** |
+
+Mean latency 4.1 s (baseline) and 4.2 s (fine-tune) per sentence on CPU.
+
+**Read the "no numbers" columns.** The fine-tune writes numbers as words ("zweitausendzwanzig"),
+the baseline as digits (only 3 of 200 fine-tune transcripts contain a digit, 68 of 200 baseline
+transcripts). Against the digit reference the fine-tune therefore looks worse, against the
+spelled-out reference the baseline does. `wer_no_numbers` only counts the 136 sentences whose
+reference has no number, where the number style cannot distort the result: the fine-tune is
+**3.1 points better** overall (author: 2.8 on another test set) and 7.2 points better for Wallis.
+Bern and Basel are the easiest dialects, Wallis and Innerschweiz the hardest.
+
+**Consequence for the product:** the fine-tune is the better recogniser, but it cannot simply replace
+`STT_MODEL`: `core.verifier.numbers()` only reads digits, so "dreihundert Franken" in a transcript
+would not count as a number of the question. Switching needs number words to digits (inverse text
+normalisation) after STT first. French was not measured here.
+
+The baseline is the local copy of `deepdml/faster-whisper-large-v3-turbo-ct2` (same SHA-256 of
+`model.bin`). The fine-tune was trained only on i4ds/SPC (MIT), not on SwissDial, so set B is unseen
+for both models.
+
 ## Step 4: 100 questions in Standard German (about 45 min)
 
 Sources: the two synthetic statements in `data/`, the BAG website (https://www.bag.admin.ch/de/) and
 priminfo.
 
 Same format as `src/eval/holdout.jsonl` (`case, lang, kind, question, note`, for `compute` also
-`amount` and `result`), saved as `src/eval/synthetic.jsonl` with case ids `S001` to `S100`.
+`amount` and `result`), saved as `src/eval/synthetic.jsonl` with case ids `S001` to `S100`, plus
+`type` (the six types below), `source` and, for compute cases, the calculator `inputs`.
+
+```bash
+cd src
+../.venv/bin/python -m eval.synthetic_questions            # writes eval/synthetic.jsonl, checks counts and holdout overlap
+../.venv/bin/python -m eval.behaviour --set synthetic       # set C as text, Pythia vs. baseline
+```
+
+The questions live in `src/eval/synthetic_questions.py`; amounts are never typed in, the builder
+calls `tools.calculator.cost_share` and also checks that both statements in `data/` agree with it.
+Amounts are written as digits (like the holdout and like Whisper output); they are spelled out only
+in the dialect version. Calendar-year cases are `compute` when the question has numbers (the
+treatment date decides the year), otherwise `explain`.
 Spread over the behaviour types of the CSS cases, so that we do not get 100 similar explain questions:
 
 | Type | `kind` | Example | Count |
@@ -147,7 +192,13 @@ Rules:
   dialect only) and give them to Apertus 70B as examples (via `core.model.chat`).
 - Prompt: "Übersetze in den Dialekt {bs/be/vs/lu} im Stil dieser Beispiele. Zahlen ausschreiben."
 - Have a native speaker check 10 sentences per dialect.
-- Output: `case, dialect, question_ch` next to the questions.
+- Output: `src/eval/synthetic_ch.jsonl` with `case, dialect, question_de, question_ch, examples`
+  (SwissDial ids only, no SwissDial text), `model` and `checked` (filled by the native speaker).
+
+```bash
+cd src && ../.venv/bin/python -m eval.dialect_translate --limit 3   # smoke test
+cd src && ../.venv/bin/python -m eval.dialect_translate             # 100 x 4
+```
 
 ## Step 6: Generate audio (about 1 h)
 
@@ -167,10 +218,10 @@ Rules:
 
 ## Checklist
 
-- [ ] Step 1: four dialects and JSON unpacked, nothing of it in git
-- [ ] Step 2: manifest with 4 × 50 sentences
-- [ ] Step 3: WER per dialect for baseline and fine-tune in `swissdial_results.csv`
-- [ ] Step 4: `synthetic.jsonl` with 100 questions, amounts from the calculator
+- [x] Step 1: four dialects and JSON unpacked, nothing of it in git
+- [x] Step 2: manifest with 4 × 50 sentences
+- [x] Step 3: WER per dialect for baseline and fine-tune in `swissdial_results.csv`
+- [x] Step 4: `synthetic.jsonl` with 100 questions, amounts from the calculator
 - [ ] Step 5: dialect versions, sample checked
 - [ ] Step 6: audio generated, 5 samples listened to
 - [ ] Step 7: three sets evaluated separately
