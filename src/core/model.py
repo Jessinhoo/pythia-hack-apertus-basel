@@ -18,13 +18,21 @@ otherwise ``mock``.
 `embed()` runs the local embedding model for retrieval (knowledge/), so that
 model calls stay in this one module as well. No external API is used for it.
 
+Fallback (remote only): if FALLBACK_BASE_URL, FALLBACK_API_KEY and FALLBACK_NAME are set,
+a failed primary call (timeout after LLM_PRIMARY_TIMEOUT_S, connection error, HTTP error)
+is sent once to the fallback endpoint, e.g. CSCS direct as primary and Keera as fallback.
+After a failure the primary is skipped for FALLBACK_COOLDOWN_S seconds, so callers do not
+wait for the same timeout on every question. `last_served()` tells which endpoint answered.
+
 Empty values in .env (e.g. "LLM_TIMEOUT_S=") count as "not set".
 """
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
+import time
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
@@ -37,6 +45,11 @@ if TYPE_CHECKING:
 load_dotenv()
 
 DEFAULT_TIMEOUT_S = 120
+DEFAULT_PRIMARY_TIMEOUT_S = 30  # only with a fallback: give up on the primary after this
+DEFAULT_COOLDOWN_S = 120
+log = logging.getLogger(__name__)
+_state = threading.local()  # which endpoint served the last call in this thread
+_primary_down_until = 0.0
 DEFAULT_EMBEDDING_MODEL = "BAAI/bge-m3"
 # Local Apertus (MLX, LM Studio): thinking off, or the reasoning can use up
 # max_tokens and leave no answer; tool calling also needs thinking off.
@@ -76,6 +89,30 @@ def _local_config() -> tuple[str, str, str]:
         raise ModelConfigError("Missing LOCAL_MODEL in .env (see .env.example)")
     # Local servers usually ignore the key, but the header must be present.
     return base_url, os.getenv("LOCAL_API_KEY") or "local", model
+
+
+def _fallback_config(small: bool = False) -> tuple[str, str, str] | None:
+    """Fallback endpoint, or None if not fully configured (FALLBACK_NAME_SMALL defaults to FALLBACK_NAME)."""
+    base_url = os.getenv("FALLBACK_BASE_URL", "").rstrip("/")
+    api_key = os.getenv("FALLBACK_API_KEY", "")
+    model = (os.getenv("FALLBACK_NAME_SMALL") if small else "") or os.getenv("FALLBACK_NAME", "")
+    return (base_url, api_key, model) if base_url and api_key and model else None
+
+
+def last_served() -> str:
+    """'primary', 'fallback', 'local' or 'mock': the endpoint of the last chat() in this thread."""
+    return getattr(_state, "served", "")
+
+
+def _post(base_url: str, api_key: str, payload: dict[str, Any], timeout: float) -> dict[str, Any]:
+    response = requests.post(
+        f"{base_url}/chat/completions",
+        headers={"Authorization": f"Bearer {api_key}"},
+        json=payload,
+        timeout=timeout,
+    )
+    response.raise_for_status()
+    return response.json()["choices"][0]["message"]
 
 
 def is_configured(small: bool = False) -> bool:
@@ -125,7 +162,9 @@ def chat(
     Returns:
         The assistant message dict (keys like "content", "tool_calls").
     """
+    global _primary_down_until
     active = mode()
+    _state.served = active if active != "remote" else "primary"
     if active == "mock":
         from core import mock
 
@@ -140,15 +179,22 @@ def chat(
     payload: dict[str, Any] = {"model": model, "messages": messages, **params}
     if tools:
         payload["tools"] = tools
+    timeout = float(os.getenv("LLM_TIMEOUT_S") or DEFAULT_TIMEOUT_S)
 
-    response = requests.post(
-        f"{base_url}/chat/completions",
-        headers={"Authorization": f"Bearer {api_key}"},
-        json=payload,
-        timeout=float(os.getenv("LLM_TIMEOUT_S") or DEFAULT_TIMEOUT_S),
-    )
-    response.raise_for_status()
-    return response.json()["choices"][0]["message"]
+    fallback = _fallback_config(small) if active == "remote" else None
+    if fallback is None:
+        return _post(base_url, api_key, payload, timeout)
+
+    if time.monotonic() >= _primary_down_until:
+        try:
+            return _post(base_url, api_key, payload,
+                         min(timeout, float(os.getenv("LLM_PRIMARY_TIMEOUT_S") or DEFAULT_PRIMARY_TIMEOUT_S)))
+        except (requests.RequestException, KeyError, ValueError) as exc:
+            _primary_down_until = time.monotonic() + float(os.getenv("FALLBACK_COOLDOWN_S") or DEFAULT_COOLDOWN_S)
+            log.warning("primary model endpoint failed (%s), using the fallback", type(exc).__name__)
+    fb_url, fb_key, fb_model = fallback
+    _state.served = "fallback"
+    return _post(fb_url, fb_key, {**payload, "model": fb_model}, timeout)
 
 
 # --- Embeddings (local) ----------------------------------------------------------
