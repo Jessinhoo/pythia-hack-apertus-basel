@@ -30,7 +30,7 @@ from typing import Any
 from core import handover, intents, model
 from core.jsonout import JSONExtractError, extract_json
 from core.schemas import Answer, Citation, SchemaError, answer_from_dict
-from core.verifier import amounts, numbers, verify
+from core.verifier import amounts, numbers, snap_quotes, verify
 from tools import registry
 
 MAX_STEPS = 4
@@ -44,6 +44,9 @@ Rules:
 - Use only information from tool results. Every statement needs a citation.
 - "source" must be an "id" exactly as a tool returned it. Never invent ids.
 - Never invent example amounts. If the user gave no amounts, explain the rule in words only.
+- Never name a year (e.g. 2024) that is neither in the question nor in a tool result; say
+  "the year of treatment" or "the previous year" instead.
+- When you say the insurer pays after the Franchise, add that the 10 % Selbstbehalt still applies.
 - "quote" must be copied character by character from the chunk "text".
 - Never calculate yourself: amounts come from calculate_cost_share; quote its "explanation".
 - If information is missing (e.g. the Franchise for a calculation), set "status": "clarify",
@@ -559,6 +562,9 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
         answer = Answer(status="error", answer=error or "unknown error", citations=[], language=language)
         verification = {"passed": False, "checked": 0, "failures": [answer.answer]}
     else:
+        snapped = snap_quotes(answer, sources)
+        if snapped:
+            trace.append({"step": "quote_snapped", "sources": snapped})
         check = verify(answer, sources, question)
         verification = check.to_dict()
         if not check.passed and answer.status == "answered":
