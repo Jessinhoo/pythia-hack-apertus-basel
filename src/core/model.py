@@ -197,6 +197,45 @@ def chat(
     return _post(fb_url, fb_key, {**payload, "model": fb_model}, timeout)
 
 
+# --- Frontier reference (evaluation only) -----------------------------------------
+# Claude is the frontier model the CSS asked for as a benchmark (Tech-Bauplan T6). It is
+# never used by the product: only eval.behaviour calls it, with synthetic text questions.
+DEFAULT_FRONTIER_MODEL = "claude-opus-5-5"
+
+
+def frontier_model_name() -> str:
+    return os.getenv("BENCH_CLAUDE_MODEL") or DEFAULT_FRONTIER_MODEL
+
+
+def frontier_configured() -> bool:
+    return bool(os.getenv("ANTHROPIC_API_KEY"))
+
+
+def chat_frontier(messages: list[dict[str, Any]], *, max_tokens: int = 4096) -> dict[str, Any]:
+    """Same call shape as chat() without tools, answered by Claude via the official SDK.
+
+    OpenAI-style system messages become the top-level `system` field. Thinking is always on
+    for Claude Opus 5.5; its depth is set with BENCH_CLAUDE_EFFORT (low | medium | high,
+    default medium, the model's own default) and counts as output tokens. Returns
+    {"content": text, "usage": {"input_tokens", "output_tokens"}, "model": id}.
+    """
+    import anthropic  # eval-only dependency, see requirements.txt
+
+    if not frontier_configured():
+        raise RuntimeError("ANTHROPIC_API_KEY is not set in .env")
+    system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+    turns = [{"role": m["role"], "content": m["content"]} for m in messages if m["role"] != "system"]
+    client = anthropic.Anthropic(timeout=float(os.getenv("LLM_TIMEOUT_S") or DEFAULT_TIMEOUT_S))
+    request: dict[str, Any] = {"model": frontier_model_name(), "max_tokens": max_tokens, "messages": turns,
+                               "output_config": {"effort": os.getenv("BENCH_CLAUDE_EFFORT") or "medium"}}
+    if system:
+        request["system"] = system
+    response = client.messages.create(**request)
+    text = "".join(block.text for block in response.content if block.type == "text")
+    return {"content": text, "model": response.model,
+            "usage": {"input_tokens": response.usage.input_tokens, "output_tokens": response.usage.output_tokens}}
+
+
 # --- Embeddings (local) ----------------------------------------------------------
 def embedding_model_name() -> str:
     """Embedding model from EMBEDDING_MODEL, default BAAI/bge-m3 (multilingual)."""

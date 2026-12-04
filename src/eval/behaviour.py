@@ -15,6 +15,9 @@ Systems, same model (LLM_NAME in .env, e.g. apertus-v1-5-70b), same question:
 
 - ``pythia``   core.dialog.turn (intent guard, slots, tools, retrieval, verifier), fresh session per question
 - ``baseline`` the same Apertus model, one plain chat call, no tools, no retrieval, short system prompt
+- ``claude``   frontier benchmark (T6): Claude (BENCH_CLAUDE_MODEL, default claude-opus-5-5) with the
+               baseline's prompt and question; only synthetic text, never in the product.
+               ``--systems baseline,claude`` prints the extra waiting time of Apertus in percent.
 
 Input: the Whisper transcripts in eval/stt_results.jsonl (what the bot really hears,
 default) or the reference wording from ../data/data_description.md (``--input gold``).
@@ -184,6 +187,23 @@ def run_baseline(question: str) -> dict[str, Any]:
             "seconds": round(time.perf_counter() - started, 1)}
 
 
+def run_claude(question: str) -> dict[str, Any]:
+    started = time.perf_counter()
+    reply = model.chat_frontier([{"role": "system", "content": BASELINE_SYSTEM}, {"role": "user", "content": question}])
+    return {"answer": reply["content"], "status": None, "verified": False, "turns": 1,
+            "seconds": round(time.perf_counter() - started, 1), "usage": reply["usage"]}
+
+
+RUNNERS = {"baseline": run_baseline, "claude": run_claude}
+
+
+def extra_wait(seconds: dict[str, float | None], slow: str = "baseline", fast: str = "claude") -> float | None:
+    """How much longer `slow` takes than `fast`, in percent of `fast` (None if a value is missing)."""
+    if not seconds.get(slow) or not seconds.get(fast):
+        return None
+    return round((seconds[slow] / seconds[fast] - 1) * 100)
+
+
 def _commit() -> str:
     try:
         return subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
@@ -231,7 +251,8 @@ def main() -> int:
             for system in systems:
                 question = questions[case]
                 try:
-                    out = run_pythia(question, f"eval-{run}-{case}") if system == "pythia" else run_baseline(question)
+                    out = (run_pythia(question, f"eval-{run}-{case}") if system == "pythia"
+                           else RUNNERS[system](question))
                 except Exception as exc:  # noqa: BLE001 - a timeout is a failed answer, not a crash
                     out = {"answer": f"ERROR {type(exc).__name__}: {exc}", "status": "error", "verified": False,
                            "seconds": None}
@@ -273,6 +294,16 @@ def main() -> int:
             ("score", "behaviour", "amount", "no_invented", "source", "language")) +
             f" {summary['consistency']:>7} {summary['avg_seconds']:>6}")
 
+    averages = {system: summary["avg_seconds"] for system, summary in summary_rows}
+    wait = extra_wait(averages)
+    if wait is not None:
+        print(f"\nApertus (plain) waits {wait:+d} % compared with Claude (same prompt, same questions)")
+        summary_rows = [(s, {**m, "extra_wait_pct_vs_claude": wait}) if s == "baseline" else (s, m)
+                        for s, m in summary_rows]
+    tokens = [r["usage"] for r in rows if r.get("usage")]
+    if tokens:
+        print(f"Claude tokens: {sum(t['input_tokens'] for t in tokens)} in, {sum(t['output_tokens'] for t in tokens)} out")
+
     date, commit, llm = datetime.now().strftime("%Y-%m-%d %H:%M"), _commit(), model.model_name()
     note = "eval.behaviour; rule-based checks, see eval/behaviour_runs.jsonl"
     if args.rescore:  # same answers, current checks: remove the run's old rows from results.csv first
@@ -281,7 +312,7 @@ def main() -> int:
         writer = csv.writer(handle)
         for system, summary in summary_rows:
             for metric, value in summary.items():
-                writer.writerow([date, commit, llm, f"{args.set}-{args.input}-x{args.runs}", f"{system}.{metric}", value, note])
+                writer.writerow([date, commit, model.frontier_model_name() if system == "claude" else llm, f"{args.set}-{args.input}-x{args.runs}", f"{system}.{metric}", value, note])
     print(f"\n{len(rows)} answers -> {runs_out.name}; summary appended to {RESULTS.name}")
     return 0
 

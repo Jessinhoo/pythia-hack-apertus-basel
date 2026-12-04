@@ -15,3 +15,6 @@ ctranslate2>=4.0,<5
 huggingface_hub>=0.21
 tokenizers>=0.13,<1
 av>=11
+
+# Evaluation only (frontier benchmark T6, never in the product, needs ANTHROPIC_API_KEY):
+#   pip install anthropic
