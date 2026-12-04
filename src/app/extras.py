@@ -29,6 +29,8 @@ EXAMPLES = {
         "Ich habe eine Rechnung über 1000 Franken und eine Franchise von 300. Was zahle ich?",
         "Was ist der Unterschied zwischen Franchise und Selbstbehalt?",
         "Wie hoch ist der Spitalbeitrag pro Tag?",
+        # Swiss German on purpose: the challenge asks for dialect, and Apertus reads it (04.12.).
+        "Ha e Rächnig vo 1000 Stutz übercho, mini Franchise isch 300. Wieviel mues ich zahle?",
     ),
     "fr": (
         "J'ai une facture de 1000 francs et une franchise de 300. Combien dois-je payer ?",
@@ -39,6 +41,11 @@ EXAMPLES = {
         "Ho una fattura di 1000 franchi e una franchigia di 300. Quanto devo pagare?",
         "Qual è la differenza tra franchigia e aliquota percentuale?",
         "Quanto costa il contributo ai costi ospedalieri al giorno?",
+    ),
+    "en": (
+        "I have a bill of 1000 francs and a deductible of 300. How much do I pay?",
+        "What is the difference between the deductible and the 10 % share?",
+        "How much is the hospital contribution per day?",
     ),
 }
 
@@ -66,6 +73,12 @@ OFF_TOPIC = {
         "title": "Haha, bel tentativo!",
         "hint": "Qui devo passare. Pythia risponde solo a domande sui costi dell'assicurazione di base: "
                 "franchigia, aliquota percentuale e contributo ospedaliero, e quanto paga lei di una fattura.",
+    },
+    "en": {
+        "tag": "Off topic",
+        "title": "Haha, nice try!",
+        "hint": "I have to pass on that. Pythia only answers questions about costs in basic health insurance: "
+                "the deductible, the 10 % share and the hospital contribution, and what you pay yourself on a bill.",
     },
 }
 

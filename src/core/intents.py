@@ -41,6 +41,11 @@ _IT_WORDS = frozenset(
     "devo deve posso mia mio miei mie anno giorni ospedale ricoverato ricoverata fattura franchigia "
     "pagare pago costi grazie buongiorno sì cosa come perché".split()
 )
+_EN_WORDS = frozenset(
+    "the a an is are am do does did have has my your i you we what how much many which why who should would "
+    "could can will pay paid bill invoice deductible excess insurance cost costs days hospital year please "
+    "thanks hello if after before about".split()
+)
 _FR_ELISION = re.compile(r"\b(?:j|qu|c|n|s|m|t)['’]\w", re.I)  # l' and d' are Italian too
 _WORD = re.compile(r"[^\W\d_]+", re.UNICODE)
 
@@ -62,6 +67,8 @@ _HANDOVER = (
     "beschwerde", "reklamation", "kündigen", "kündigung", "notfall",
     "conseiller", "parler à quelqu", "une personne", "réclamation", "plainte", "résilier", "urgence",
     "parlare con", "una persona", "consulente", "reclamo", "disdire", "disdetta", "urgenza",
+    "speak to a person", "talk to a person", "speak to someone", "talk to someone", "human", "complaint",
+    "cancel my", "emergency",
 )
 
 _RECOMMEND = (
@@ -70,20 +77,25 @@ _RECOMMEND = (
     "recommand", "conseillez", "conseilleriez", "vaut-il mieux", "mieux pour moi", "quelle franchise dois",
     "quelle franchise devrais",
     "consiglia", "raccomand", "conviene", "quale franchigia dovrei", "quale franchigia scegl",
+    "recommend", "which deductible should", "which franchise should", "is it worth", "better for me",
 )
 
 _CALC_WORDS = (
     "franchise", "selbstbehalt", "rechnung", "zahlen", "bezahlen", "kosten", "übernimmt",
+    "rächnig", "rechnig", "zahle", "choschte",  # Swiss German
+    "bill", "invoice", "pay", "deductible", "excess", "cost",  # English
     "quote-part", "facture", "payer", "coûte", "rembourse",
     "franchigia", "fattura", "pagare", "costi", "aliquota", "partecipazione",
 )
 _AMOUNT = re.compile(
-    r"\d[\d'’]*(?:[.,]\d+)?\s*(?:franken|fr\.|chf|francs|franchi)|chf\s*\d", re.I
+    r"\d[\d'’]*(?:[.,]\d+)?\s*(?:franken|franke|fr\.|chf|francs|franchi|stutz|stütz|fränkli|swiss francs)|chf\s*\d", re.I
 )
 _MY_COSTS = re.compile(
-    r"wie ?viel (?:ich|muss ich|müsste ich)|was (?:ich|muss ich) (?:davon )?(?:selber |selbst )?(?:be)?zahlen"
+    r"wie ?viel (?:ich|muss ich|müsste ich|mues(?:s)? ich|muess ich|zahl)|was (?:ich|muss ich) (?:davon )?(?:selber |selbst )?(?:be)?zahlen"
+    r"|was (?:zahl|mues(?:s)?|muess|mus) ich"
     r"|combien (?:je dois|dois-je|je vais) payer"
-    r"|quanto (?:devo|dovrei|pago|mi tocca)",
+    r"|quanto (?:devo|dovrei|pago|mi tocca)"
+    r"|how much (?:do|will|would|should|must) i|what (?:do|will|would) i (?:have to )?pay",
     re.I,
 )
 
@@ -96,7 +108,8 @@ _TOPIC = re.compile(
     r"therapie|physio|notfall|operation|betrag|franken|\bchf\b|deckel|obergrenze|kind|erwachsen|police|"
     r"quote-part|factur|frais|assur|prime|médecin|medecin|hôpital|hopital|pay|rembours|santé|sante|enfant|"
     r"franchigia|aliquota|fattur|spes|assicura|premio|medic|ospedal|pag|rimbors|salute|bambin|"
-    r"myCSS|abrechnung|décompte|conteggio",
+    r"myCSS|abrechnung|décompte|conteggio|"
+    r"deductible|excess|bill|invoice|insurance|hospital|doctor|cost|premium|child|adult",
     re.I,
 )
 
@@ -106,15 +119,32 @@ def on_topic(text: str) -> bool:
     return bool(_TOPIC.search(text) or re.search(r"\d", text))
 
 
+# Words that occur in written Swiss German but not in Standard German. Two or more
+# mean a dialect text (the written answer must be Standard German).
+_DIALECT = re.compile(
+    r"\b(?:isch|mues(?:ch|sch)?|muess|zerscht|zersch|übercho|sälber|selber zahle|nöd|nüt|chasch|"
+    r"gsi|dini|mini|fescht|vo de|wo du|wo me|het|hät|übernimmt d|d'|z'|e fescht|"
+    r"Krankenkass|Grundversicherig|Rächnig|Rechnig|Stutz|jährlich isch|übrige Koste)\b",
+    re.I,
+)
+
+
+def is_dialect(text: str) -> bool:
+    return len(_DIALECT.findall(text)) >= 2
+
+
 def language(text: str) -> str:
-    """'de' (default), 'fr' or 'it': whichever has most typical words; accents and elisions count too."""
+    """'de' (default), 'fr', 'it' or 'en': whichever has most typical words; accents and elisions count too."""
     lowered = text.lower()
     words = _WORD.findall(lowered.replace("-", " "))
     fr = sum(w in _FR_WORDS for w in words) + len(_FR_ELISION.findall(lowered))
     fr += sum(1 for w in words if re.search(r"[éêç]", w))
     it = sum(w in _IT_WORDS for w in words)
     de = sum(w in _DE_WORDS for w in words) + sum(1 for w in words if re.search(r"[äöüß]", w))
+    en = sum(w in _EN_WORDS for w in words)
     best = max(fr, it)
+    if en >= 2 and en > max(best, de):
+        return "en"
     if best <= de:
         return "de"
     return "it" if it > fr else "fr"
@@ -152,6 +182,9 @@ FIXED_REPLIES = {
         "it": "Non ho accesso ai conteggi personali e non accetto numeri d'assicurato, numeri AVS né dati "
               "di fatture. Trova i suoi conteggi in modo sicuro in myCSS, oppure il servizio clienti la aiuta "
               "personalmente (lu–ve 8–18).",
+        "en": "I have no access to personal statements and do not take insurance numbers, AHV numbers or "
+              "invoice data. You can see your statements securely in myCSS, or customer service helps you "
+              "personally (Mon–Fri 8 am–6 pm).",
     },
     "off_topic": {
         "de": "Guter Versuch, aber da muss ich passen: Ich bin nur für die Kosten in der Grundversicherung da, "
@@ -163,6 +196,10 @@ FIXED_REPLIES = {
         "it": "Bel tentativo, ma qui devo passare: rispondo solo a domande sui costi dell'assicurazione di base, "
               "cioè franchigia, aliquota percentuale e quanto paga lei di una fattura. Per esempio: «Quanto pago "
               "per una fattura di 800 franchi con una franchigia di 500?»",
+        "en": "Nice try, but I have to pass on that: I only answer questions about costs in basic health "
+              "insurance, i.e. the deductible (Franchise), the 10 % share (Selbstbehalt) and what you pay "
+              "yourself on a bill. Ask me for example: “What do I pay on a bill of 800 francs with a "
+              "deductible of 500?”",
     },
     "handover": {
         "de": "Dafür verbinde ich Sie gerne mit einer Person aus dem Kundencenter (Mo–Fr 8–18 Uhr). "
@@ -171,6 +208,8 @@ FIXED_REPLIES = {
               "Pour une question médicale, le conseil médical est joignable 24 h sur 24.",
         "it": "La metto volentieri in contatto con una persona del servizio clienti (lu–ve 8–18). "
               "Per domande mediche, la consulenza medica è raggiungibile 24 ore su 24.",
+        "en": "I am happy to connect you with a person from customer service (Mon–Fri 8 am–6 pm). "
+              "For medical questions, medical advice is available around the clock.",
     },
 }
 

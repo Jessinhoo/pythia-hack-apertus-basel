@@ -106,7 +106,14 @@ tests/      Offline unit tests (python -m unittest)
 
 Apertus does not take audio, so questions are transcribed first with an open-weights Whisper model
 (`deepdml/faster-whisper-large-v3-turbo-ct2`, MIT, ~1.6 GB, downloaded once into the Hugging Face cache, runs on CPU).
-Language is detected and restricted to `STT_LANGUAGES` (default `de,fr,it`); Swiss German comes out as Standard German.
+Language is detected and restricted to `STT_LANGUAGES` (default `de,fr,it,en`); Swiss German comes out as Standard German.
+Optional, for German and Swiss German: `STT_MODEL_DE` points to a local CTranslate2 conversion of
+`Flix-AI/flix-swissgerman-full` (Whisper large-v3 fine-tuned on Swiss German, Apache-2.0, ~3 GB). The turbo model still
+detects the language and handles fr/it/en. Conversion (once):
+`ct2-transformers-converter --model <download dir> --output_dir flix-swissgerman-full-ct2 --copy_files tokenizer.json preprocessor_config.json --quantization float16`
+(the repo ships `processor_config.json`; its `feature_extractor` block is the `preprocessor_config.json`).
+On the CSS audios it fixed "3,5 Franken" -> "300 Franken" (Basel) and "schon recht" -> "schon erreicht" (Bern), at about
+14 s instead of 9 s per question.
 `run_demo.sh` installs faster-whisper and downloads the model before the app starts (`python -m speech.prefetch`,
 retries on a broken connection). If that fails, the demo still starts, without speech input. `STT_PREFETCH=0` skips it.
 
@@ -116,8 +123,8 @@ cd src
 ../.venv/bin/python -m eval.stt_testset                        # all 10 CSS audios -> eval/stt_results.jsonl
 ```
 
-In the app, "Oder per Sprache fragen" takes a microphone recording (`st.audio_input`, needs HTTPS on a phone)
-or an uploaded file (wav, mp3, m4a, ogg, flac, max. 10 MB). The audio goes to a temporary file that is
+In the app, the microphone next to "Fragen" takes a live recording (`st.audio_input`, needs HTTPS on a
+phone); there is no file upload, speech is the input. The audio goes to a temporary file that is
 deleted right after decoding (`speech.stt.transcribe_bytes`); the transcript is shown as "Verstanden: ...".
 
 ## Hosting (stage 2)

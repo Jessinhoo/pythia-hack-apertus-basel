@@ -217,13 +217,14 @@ class PipelineGuardTest(unittest.TestCase):
         final = {"role": "assistant", "content": json.dumps({
             "action": "final", "status": "answered", "answer": explanation,
             "citations": [{"source": "calc#1000-300-0-0", "quote": explanation}], "language": "de"})}
-        # All inputs in the question: the code computes before any model call.
+        # Apertus is asked first; it computed itself, so the code computes with the stated inputs.
         with mock.patch("core.model.chat", side_effect=[own]) as chat:
             result = pipeline.run(question)
-        self.assertEqual(chat.call_count, 0)
+        self.assertEqual(chat.call_count, 1)
         self.assertEqual(result["status"], "answered", result)
         self.assertIn("Sie bezahlen CHF 370", result["answer"])
         self.assertTrue(result["verification"]["passed"])
+        self.assertEqual(result["meta"]["answer_source"], "code")
         self.assertTrue(any(s.get("step") == "code" for s in result["meta"]["steps"]))
         # Inputs not readable by code ("tiefste Stufe"): one nudge, the model calls the tool.
         vague = "Ich habe eine Rechnung über 1000 Franken und die tiefste Franchise. Wie viel zahle ich?"
@@ -299,14 +300,131 @@ class DirectCalculationTest(unittest.TestCase):
         self.assertIn("1400", result["answer"])
         self.assertIn("franchise", result["answer"])
 
-    def test_french_hospital_case_computed_without_model(self):
+    def test_french_hospital_case_falls_back_to_code_when_endpoint_fails(self):
         question = "Je suis resté deux jours à l'hôpital, facture de 2000 francs, franchise 1500. Combien dois-je payer ?"
-        with mock.patch("core.model.chat") as chat:
+        with mock.patch("core.model.chat", side_effect=ConnectionError("endpoint down")):
             result = pipeline.run(question)
-        self.assertEqual(chat.call_count, 0)
         self.assertEqual(result["status"], "answered", result)
         self.assertTrue(result["verification"]["passed"])
         self.assertIn("1580", result["answer"].replace("'", ""))
+        self.assertEqual(result["meta"]["answer_source"], "code")
+
+    def _calc_then_final(self, arguments, costs, franchise, days):
+        calc = {"role": "assistant", "content": None, "tool_calls": [{"id": "c9", "type": "function", "function": {
+            "name": "calculate_cost_share", "arguments": json.dumps(arguments)}}]}
+        explanation = cost_share(costs, franchise, hospital_days=days)["explanation"]
+        source = "calc#" + "-".join(str(arguments.get(k, 0)) for k in ("costs", "franchise", "franchise_used", "selbstbehalt_used"))
+        if arguments.get("hospital_days"):
+            source += f"-h{arguments['hospital_days']}"
+        final = {"role": "assistant", "content": json.dumps({
+            "action": "final", "status": "answered", "answer": "Laut Rechner: " + explanation,
+            "citations": [{"source": source, "quote": explanation}], "language": "de"})}
+        return [calc, final]
+
+    def test_apertus_calls_calculator_and_writes_answer(self):
+        question = "Ich war 3 Tage im Spital, die Rechnung beträgt 2000 Franken, meine Franchise ist 300. Wie viel zahle ich?"
+        replies = self._calc_then_final({"costs": 2000, "franchise": 300, "hospital_days": 3}, 2000, 300, 3)
+        with mock.patch("core.model.chat", side_effect=replies) as chat:
+            result = pipeline.run(question)
+        self.assertEqual(chat.call_count, 2)
+        self.assertEqual(result["status"], "answered", result)
+        self.assertEqual(result["meta"]["answer_source"], "model")
+        self.assertTrue(result["answer"].startswith("Laut Rechner"))
+        self.assertIn("515", result["answer"])
+
+    def test_apertus_dropping_hospital_days_falls_back_to_code(self):
+        question = "Ich war 3 Tage im Spital, die Rechnung beträgt 2000 Franken, meine Franchise ist 300. Wie viel zahle ich?"
+        replies = self._calc_then_final({"costs": 2000, "franchise": 300}, 2000, 300, 0)
+        with mock.patch("core.model.chat", side_effect=replies):
+            result = pipeline.run(question)
+        self.assertEqual(result["meta"]["answer_source"], "code")
+        self.assertIn("515", result["answer"])
+        self.assertTrue(any(s.get("calc_mismatch") for s in result["meta"]["steps"]))
+
+
+class ThousandsAndQuotesTest(unittest.TestCase):
+    def test_english_and_french_thousands_are_read_as_thousands(self):
+        from core import dialog
+        found, _ = dialog.extract("I have a bill of 5,000 francs and a deductible of 1,500")
+        self.assertEqual((found["costs"], found["franchise"]), (5000.0, 1500.0))
+        found, _ = dialog.extract("facture de 1 000 francs, franchise 300")
+        self.assertEqual(found["costs"], 1000.0)
+        from core.verifier import numbers
+        self.assertIn(1000.0, numbers("J'ai une facture de 1 000 francs et une franchise de 500."))
+        found, _ = dialog.extract("Rechnung 1200,50 Franken, Franchise 300")
+        self.assertEqual(found["costs"], 1200.5)
+
+    def _answer(self, quote):
+        return Answer(status="answered", answer="Siehe Quelle.", language="de",
+                      citations=[Citation(source="doc#1", quote=quote)])
+
+    def test_shortened_quote_with_own_full_stop_passes(self):
+        chunk = "Der Selbstbehalt beträgt höchstens CHF 700 pro Jahr für Erwachsene und CHF 350 für Kinder."
+        self.assertTrue(verify(self._answer("Der Selbstbehalt beträgt höchstens CHF 700 pro Jahr für Erwachsene."),
+                               {"doc#1": chunk}).passed)
+        self.assertTrue(verify(self._answer("Der Selbstbehalt beträgt … für Kinder"), {"doc#1": chunk}).passed)
+
+    def test_changed_wording_still_fails(self):
+        chunk = "Der Selbstbehalt beträgt höchstens CHF 700 pro Jahr für Erwachsene."
+        self.assertFalse(verify(self._answer("Der Selbstbehalt beträgt maximal CHF 700."), {"doc#1": chunk}).passed)
+        self.assertFalse(verify(self._answer("für Erwachsene … Der Selbstbehalt"), {"doc#1": chunk}).passed)
+
+
+class SwissGermanTest(unittest.TestCase):
+    def test_dialect_cost_questions_are_calculations(self):
+        from core import dialog
+        q = "Ich bi drei Nächt im Spital gsi, d'Rächnig isch 2000 Franke und mini Franchise 300. Was zahl ich?"
+        self.assertEqual(intents.classify(q), "calculate")
+        args = dialog.calculator_arguments(q)
+        self.assertEqual((args["costs"], args["franchise"], args["hospital_days"]), (2000.0, 300.0, 3))
+
+    def test_dialect_detection(self):
+        self.assertTrue(intents.is_dialect("Du muesch d'erschte 300 Stutz sälber zahle, well das dini Franchise isch."))
+        self.assertFalse(intents.is_dialect("Bei einer Rechnung von CHF 1000 bezahlen Sie CHF 370 selbst; ich zahle."))
+
+    def test_dialect_answer_is_rewritten_in_standard_german(self):
+        replies = iter([
+            {"content": json.dumps({"status": "answered", "language": "de",
+                                    "answer": "D'Franchise isch dä feschti Betrag, wo du sälber zahlsch.",
+                                    "citations": [{"source": "kvg_kostenbeteiligung_de.md#0",
+                                                   "quote": "Die Franchise ist der feste Betrag pro Kalenderjahr"}]})},
+            {"content": "Die Franchise ist der feste Betrag, den Sie selbst bezahlen."},
+        ])
+        with mock.patch.object(pipeline.model, "chat", side_effect=lambda *a, **k: next(replies)), \
+             mock.patch.dict(os.environ, {"TOOL_MODE": "json"}):
+            result = pipeline.run("Was isch d Franchise?")
+        self.assertEqual(result["answer"], "Die Franchise ist der feste Betrag, den Sie selbst bezahlen.")
+        self.assertEqual(result["language"], "de")
+
+
+class EnglishTest(unittest.TestCase):
+    def test_english_language_and_cost_question(self):
+        question = "I was in hospital for 3 days, the bill is 2000 francs and my deductible is 300. What do I pay?"
+        self.assertEqual(intents.language(question), "en")
+        self.assertEqual(intents.classify(question), "calculate")
+        from core import dialog
+        self.assertEqual(dialog.calculator_arguments(question)["hospital_days"], 3)
+
+    def test_english_stays_out_of_german_and_french(self):
+        self.assertEqual(intents.language("Ich habe eine Rechnung über 1000 Franken. Wie viel zahle ich?"), "de")
+        self.assertEqual(intents.language("Combien dois-je payer pour une facture de 1000 francs ?"), "fr")
+
+    def test_english_code_fallback_answers_in_english(self):
+        question = "I have a bill of 1000 francs and a deductible of 300. How much do I pay?"
+        with mock.patch("core.model.chat", side_effect=ConnectionError("endpoint down")):
+            result = pipeline.run(question)
+        self.assertEqual(result["language"], "en")
+        self.assertEqual(result["status"], "answered", result)
+        self.assertIn("You pay CHF 370", result["answer"])
+
+    def test_english_off_topic_reply(self):
+        result = pipeline.run("What is the weather tomorrow?")
+        self.assertEqual(result["intent"], "off_topic")
+        self.assertIn("Nice try", result["answer"])
+
+    def test_english_thousands_separator(self):
+        from core.verifier import amounts
+        self.assertEqual(amounts("You pay CHF 1,485 and CHF 370.50"), {1485.0, 370.5})
 
 
 class FrenchAmountTest(unittest.TestCase):

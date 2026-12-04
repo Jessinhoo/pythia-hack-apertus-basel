@@ -46,41 +46,44 @@ REQUIRED = ("costs", "franchise")  # asked in this order; the others have defaul
 DEFAULTS = {"franchise_used": 0.0, "selbstbehalt_used": 0.0, "hospital_days": 0, "person": "adult"}
 MAX_SESSIONS = 1000
 
-_NUM = r"(\d[\d'’]*(?:[.,]\d+)?)"
+# The English "1,500" (comma + exactly three digits) and the French "1 000" are
+# thousands separators; a decimal comma ("12,50") has at most two digits.
+_NUM = r"(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?(?!\d)|\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?![\d.,])|\d[\d'’]*(?:[.,]\d+)?)"
 _NUMBER = re.compile(_NUM + r"(?!\s*%|[\d'’])")
 _USED = re.compile(
-    r"(?:bereits|schon|déjà|già)\D{0,40}?" + _NUM + r"(?:\.[–-])?\s*(?:franken|chf|fr\.?|francs|franchi)?\s*"
-    r"(?:\w+\s+){0,3}?(?:bezahlt|gezahlt|angerechnet|ausgeschöpft|aufgebraucht|verbraucht|payé|pay[ée]s|"
+    r"(?:bereits|schon|déjà|già|already)\D{0,40}?" + _NUM + r"(?:\.[–-])?\s*(?:franken|chf|fr\.?|francs|franchi)?\s*"
+    r"(?:\w+\s+){0,3}?(?:bezahlt|gezahlt|angerechnet|ausgeschöpft|aufgebraucht|verbraucht|payé|pay[ée]s|paid|used|"
     r"comptabilisé|épuisé|pagat[oi]|versat[oi]|esaurit[oa]|raggiunt[oa])",
     re.I,
 )
 # A labelled amount, never a rate: "10 % quote-part" is not a Franchise of CHF 10 (eval case 3).
 _AMT = _NUM + r"(?![\d'’]|[.,]\d|\s*(?:%|prozent|pour\s*cent|per\s*cento))"
-_FRANCHISE = re.compile(r"franch(?:ise|igia)\D{0,25}?" + _AMT, re.I)
-_COSTS = re.compile(r"(?:rechnung|facture|kosten|betrag|montant|frais|fattura|importo|costi)\D{0,25}?" + _AMT, re.I)
+_FRANCHISE = re.compile(r"(?:franch(?:ise|igia)|deductible|excess)\D{0,25}?" + _AMT, re.I)
+_COSTS = re.compile(r"(?:rechnung|rächnig|rechnig|rächnung|facture|kosten|betrag|montant|frais|fattura|importo|costi|bill|invoice)\D{0,25}?" + _AMT, re.I)
 # A question about the rules, not about one's own amount (eval case 5: "gibt es eine Grenze?").
 _RULE_QUESTION = re.compile(
     r"(grenze|höchst|maximal|obergrenze|plafond|limite|maximum|wie funktioniert|erklären|erklärt|"
     r"expliquer|comment fonctionne|spiegare|come funziona)", re.I)
-_CURRENCY = re.compile(_NUM + r"\s*(?:franken|chf|fr\b|fr\.|francs|franchi|\.-)", re.I)
+_CURRENCY = re.compile(_NUM + r"\s*(?:franken|franke|stutz|stütz|chf|fr\b|fr\.|francs|franchi|swiss francs|\.-)", re.I)
 _DAY_WORDS = {"ein": 1, "zwei": 2, "drei": 3, "vier": 4, "fünf": 5, "sechs": 6, "sieben": 7, "acht": 8,
               "neun": 9, "zehn": 10, "un": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6,
               "sept": 7, "huit": 8, "neuf": 9, "dix": 10, "uno": 1, "due": 2, "tre": 3, "quattro": 4,
-              "cinque": 5, "sette": 7, "otto": 8, "nove": 9, "dieci": 10}
-_HOSPITAL = re.compile(r"(spital|stationär|hôpital|hospitali|ospedal|ricover)", re.I)
+              "cinque": 5, "sette": 7, "otto": 8, "nove": 9, "dieci": 10,
+              "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+_HOSPITAL = re.compile(r"(spital|stationär|hôpital|hospital|ospedal|ricover)", re.I)
 _DAYS = re.compile(
-    r"\b(\d{1,3}|" + "|".join(_DAY_WORDS) + r")(?:\s*-?\s*tägig\w*|\s+(?:tage?n?|jours?|nuits?|nächte|giorni|giorno|notti)\b)", re.I)
-_CHILD = re.compile(r"\b(kind|kinder|kindes|tochter|sohn|enfant|enfants|fille|fils|bambin[oa]|figli[oa])\b", re.I)
-_ADULT = re.compile(r"\b(erwachsen\w*|adulte?s?|adult[oa])\b", re.I)
+    r"\b(\d{1,3}|" + "|".join(_DAY_WORDS) + r")(?:\s*-?\s*tägig\w*|\s+(?:tage?n?|jours?|nuits?|nächte|nächt|täg|giorni|giorno|notti|days?|nights?)\b)", re.I)
+_CHILD = re.compile(r"\b(kind|kinder|kindes|tochter|sohn|enfant|enfants|fille|fils|bambin[oa]|figli[oa]|child|children|kid|son|daughter)\b", re.I)
+_ADULT = re.compile(r"\b(erwachsen\w*|adulte?s?|adult[oa]|adults?)\b", re.I)
 _NO = re.compile(r"^\W*(nein|nö|stimmt nicht|falsch|nicht richtig|non|pas correct|faux|no|sbagliato)\b", re.I)
 _YES = re.compile(r"^\W*(ja|jawohl|genau|stimmt|richtig|korrekt|passt|oui|exact|exactement|c['’]est ça|d['’]accord"
                   r"|sì|si|esatto|giusto|corretto|va bene)\b", re.I)
 _COST_QUESTION = re.compile(
     r"(wie ?viel|was muss ich|was zahle ich|was bezahle ich|selber zahlen|selbst zahlen|combien|que dois-je payer|"
-    r"ce que je dois payer|quanto devo|quanto pago|quanto dovrei)",
+    r"ce que je dois payer|quanto devo|quanto pago|quanto dovrei|how much|what do i pay|what will i pay)",
     re.I,
 )
-_COST_TOPIC = re.compile(r"(rechnung|zahlen|bezahlen|kosten|facture|payer|frais|fattura|pagare|costi)", re.I)
+_COST_TOPIC = re.compile(r"(rechnung|zahlen|bezahlen|kosten|facture|payer|frais|fattura|pagare|costi|bill|invoice|pay|cost)", re.I)
 
 TEXT = {
     "de": {
@@ -140,6 +143,25 @@ TEXT = {
         "result": "Lei paga CHF {customer} (franchigia CHF {franchise_part} + aliquota percentuale CHF "
                   "{selbstbehalt_part}{hospital_it}), l'assicurazione CHF {insurer}.",
     },
+    "en": {
+        "ask_costs": "What is the amount of the bill in francs?",
+        "ask_franchise": "Which deductible (Franchise) have you chosen?",
+        "understood": "Understood: {facts}. ",
+        "confirm": "I understood: {facts} – is that right?",
+        "which": "Which value should I correct: the deductible or the bill amount?",
+        "bad_franchise": "A deductible of CHF {v} does not exist for {who} (possible: {allowed}). Which deductible do you have?",
+        "facts_franchise": "deductible CHF {v}",
+        "facts_costs": "bill CHF {v}",
+        "facts_used_none": "nothing paid towards the deductible this year",
+        "facts_used": "CHF {v} of the deductible already paid this year",
+        "facts_sb_used": "CHF {v} of the 10 % share already paid",
+        "facts_hospital": "{v} days in hospital",
+        "adult": "adults",
+        "child": "children",
+        "facts_child": "child",
+        "result": "You pay CHF {customer} (deductible CHF {franchise_part} + 10 % share CHF {selbstbehalt_part}"
+                  "{hospital_en}), the insurance pays CHF {insurer}.",
+    },
 }
 
 
@@ -177,7 +199,10 @@ def reset(session_id: str) -> None:
 # --- Extraction -----------------------------------------------------------------
 
 def _to_number(text: str) -> float:
-    return float(text.replace("'", "").replace("’", "").replace(",", "."))
+    text = re.sub(r"[ '’\u00a0\u202f]", "", text)
+    if re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?", text):
+        return float(text.replace(",", ""))
+    return float(text.replace(",", "."))
 
 
 def extract(text: str) -> tuple[dict[str, Any], list[float]]:
@@ -348,6 +373,8 @@ def result_text(calc: dict[str, Any], language: str) -> str:
         hospital_fr=(f" + contribution hospitalière CHF {_fmt(calc['spitalbeitrag_part'])}"
                      if calc["spitalbeitrag_part"] else ""),
         hospital_it=(f" + contributo ai costi ospedalieri CHF {_fmt(calc['spitalbeitrag_part'])}"
+                     if calc["spitalbeitrag_part"] else ""),
+        hospital_en=(f" + hospital contribution CHF {_fmt(calc['spitalbeitrag_part'])}"
                      if calc["spitalbeitrag_part"] else ""))
 
 
@@ -402,6 +429,7 @@ def _finish(session: Session, answer: Answer, verification: dict[str, Any], step
             "run_id": uuid.uuid4().hex[:12],
             "backend": model.mode(),
             "model": "none (rule)",
+            "answer_source": "code",
             "tool_mode": pipeline.tool_mode(),
             "steps": steps,
             "latency_ms": round((time.perf_counter() - started) * 1000),

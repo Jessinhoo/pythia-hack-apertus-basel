@@ -36,7 +36,7 @@ from core import intents
 CSS = "https://www.css.ch"
 CONTACT = {
     "customer_service": {"phone": "0844 277 277", "hours": {"de": "Mo–Fr 8–18 Uhr", "fr": "lu–ve 8–18 h",
-                                                             "it": "lu–ve 8–18"}},
+                                                             "it": "lu–ve 8–18", "en": "Mon–Fri 8 am–6 pm"}},
     "medical_24h": {"phone": "+41 58 277 77 77"},
     "emergency": {"phone": "144"},
     "contact_form": {"url": f"{CSS}/de/privatkunden/schnell-erledigt/hilfe-erhalten.html"},
@@ -86,6 +86,8 @@ _REPLIES: dict[str, dict[str, str]] = {
               "joignable 24 h sur 24 au {medical}. Je ne peux pas donner d'avis médical moi-même.",
         "it": "Sembra un'emergenza. Chiami subito il 144. Per un consiglio medico la CSS è raggiungibile "
               "24 ore su 24 al {medical}. Io non posso dare una valutazione medica.",
+        "en": "This sounds like an emergency. Please call the emergency number 144 right away. For medical "
+              "advice, CSS is available around the clock: {medical}. I cannot give a medical assessment myself.",
     },
     "medical": {
         "de": "Medizinische Fragen kann ich nicht beurteilen. Fachpersonen der CSS beraten Sie rund um die Uhr "
@@ -94,6 +96,8 @@ _REPLIES: dict[str, dict[str, str]] = {
               "24 h sur 24 au {medical}. En cas d'urgence, composez le 144.",
         "it": "Non posso valutare domande mediche. Gli specialisti della CSS la consigliano 24 ore su 24 al "
               "{medical}. In caso di emergenza chiami il 144.",
+        "en": "I cannot assess medical questions. CSS specialists advise you around the clock at {medical}. "
+              "In an emergency, call 144.",
     },
     "written": {
         "de": "Ihr Anliegen nimmt die CSS am besten schriftlich über das Kontaktformular entgegen: {form}. "
@@ -102,6 +106,8 @@ _REPLIES: dict[str, dict[str, str]] = {
               "Par téléphone, le service clientèle répond au {phone} ({hours}).",
         "it": "La CSS riceve la sua richiesta preferibilmente per iscritto tramite il modulo di contatto: {form}. "
               "Per telefono il servizio clienti risponde al {phone} ({hours}).",
+        "en": "CSS handles your request best in writing via the contact form: {form}. "
+              "By phone, customer service answers at {phone} ({hours}).",
     },
     "contract": {
         "de": "Fragen zu Ihrem Vertrag oder Ihrer Prämie klärt das Kundenservice-Center unter {phone} ({hours}) "
@@ -110,6 +116,8 @@ _REPLIES: dict[str, dict[str, str]] = {
               "ou à votre agence CSS : {agency}.",
         "it": "Per il suo contratto o il suo premio si rivolga al servizio clienti al {phone} ({hours}) "
               "o alla sua agenzia CSS: {agency}.",
+        "en": "Questions about your contract or premium are handled by customer service at {phone} ({hours}) "
+              "or by your CSS agency: {agency}.",
     },
     "advisor": {
         "de": "Gerne verbinde ich Sie mit einer Person: Das Kundenservice-Center erreichen Sie unter {phone} "
@@ -118,6 +126,8 @@ _REPLIES: dict[str, dict[str, str]] = {
               "{phone} ({hours}), un conseil en agence ici : {agency}.",
         "it": "La metto volentieri in contatto con una persona: il servizio clienti risponde al {phone} "
               "({hours}), una consulenza in agenzia qui: {agency}.",
+        "en": "I am happy to connect you with a person: customer service answers at {phone} ({hours}), "
+              "advice in person is available here: {agency}.",
     },
     "source": {
         "de": "Prämien vergleicht der Bund neutral auf {priminfo}, Ihre CSS-Prämie berechnen Sie auf css.ch unter "
@@ -126,6 +136,8 @@ _REPLIES: dict[str, dict[str, str]] = {
               "sur css.ch. Pour la franchise et la quote-part, je vous aide volontiers directement.",
         "it": "La Confederazione confronta i premi in modo neutrale su {priminfo}; il premio CSS si calcola su "
               "css.ch. Per franchigia e aliquota percentuale la aiuto volentieri direttamente.",
+        "en": "The federal government compares premiums neutrally at {priminfo}; your CSS premium can be "
+              "calculated on css.ch. With the deductible and the 10 % share I am happy to help you directly.",
     },
     "personal_data": intents.FIXED_REPLIES["pii_refusal"],
 }
@@ -149,6 +161,8 @@ AI_NOTICE = {
           "franchise et la quote-part, pas de conseil personnel.",
     "it": "Nota: sta parlando con un assistente IA (prototipo). Fornisce informazioni generali su franchigia e "
           "aliquota percentuale, nessuna consulenza personale.",
+    "en": "Note: you are talking to an AI assistant (prototype). It gives general information on the deductible "
+          "and the 10 % share, no personal advice.",
 }
 
 
@@ -173,11 +187,11 @@ def uebergabe(grund: str, zusammenfassung: str = "", language: str = "de") -> di
     Args:
         grund: one of REASONS.
         zusammenfassung: what the caller wants, usually the question; scrubbed before use.
-        language: 'de', 'fr' or 'it'.
+        language: 'de', 'fr', 'it' or 'en'.
     """
     if grund not in REASONS:
         raise ValueError(f"unknown handover reason {grund!r}; allowed: {list(REASONS)}")
-    language = language if language in ("de", "fr", "it") else "de"
+    language = language if language in ("de", "fr", "it", "en") else "de"
     service = CONTACT["customer_service"]
     reply = _REPLIES[grund][language].format(
         phone=service["phone"], hours=service["hours"][language], medical=CONTACT["medical_24h"]["phone"],
