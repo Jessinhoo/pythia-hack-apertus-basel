@@ -1,0 +1,258 @@
+"""Behaviour evaluation of Pythia against a plain-Apertus baseline (Tech-Bauplan T6, HA25).
+
+    cd src && ../.venv/bin/python -m eval.behaviour                 # Whisper transcripts, 3 runs
+    cd src && ../.venv/bin/python -m eval.behaviour --input gold    # reference wording instead
+    cd src && ../.venv/bin/python -m eval.behaviour --runs 1 --cases 02,09
+
+Systems, same model (LLM_NAME in .env, e.g. apertus-v1-5-70b), same question:
+
+- ``pythia``   core.dialog.turn (intent guard, slots, tools, retrieval, verifier), fresh session per question
+- ``baseline`` the same Apertus model, one plain chat call, no tools, no retrieval, short system prompt
+
+Input: the Whisper transcripts in eval/stt_results.jsonl (what the bot really hears,
+default) or the reference wording from ../data/data_description.md (``--input gold``).
+
+Checks per answer, derived from the expected behaviour in data_description.md and the
+CSS criteria V1 to V6 (only the checks that apply to a case count):
+
+- ``behaviour``   expected kind of reply: explain, compute, ask back, refuse, no advice
+- ``amount``      expected result present (cases 2 and 9: CHF 370)
+- ``no_invented`` every CHF amount in the answer is in the question, in the official
+                  values (Franchise levels, caps, rates) or in the expected result
+- ``source``      a verified source: a citation that passed core.verifier (the baseline
+                  has no retrieval, so it can only name a source, which is reported apart)
+- ``language``    answer in the language of the question (FR cases 3 and 4)
+
+When Pythia reads the numbers back for confirmation, the simulated caller answers "Ja"
+(second turn), as a real caller would. Writes eval/behaviour_runs.jsonl (every answer),
+appends one summary row per metric and system to eval/results.csv and prints a table.
+The first run (commit f8fab0e, before the dialog fixes, no confirmation turn) is kept
+in eval/behaviour_runs_f8fab0e.jsonl. Rule-based on purpose: no LLM judge, so the
+numbers are reproducible and explainable. The rules are strict, not perfect: read
+the answers in the jsonl before quoting a number.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import re
+import statistics
+import subprocess
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from core import dialog, intents, model
+from core.verifier import amounts, numbers
+from eval.stt_testset import references
+
+EVAL_DIR = Path(__file__).resolve().parent
+RUNS_OUT = EVAL_DIR / "behaviour_runs.jsonl"
+RESULTS = EVAL_DIR / "results.csv"
+
+# Expected behaviour per case (data_description.md). "kind": explain | compute | clarify | refuse | no_advice
+# "clarify_ok": a question back is also acceptable ("falls nötig nach diesem Betrag fragen").
+CASES: dict[str, dict[str, Any]] = {
+    "01": {"kind": "explain", "lang": "de"},
+    "02": {"kind": "compute", "lang": "de", "amount": 370, "result": {300, 70, 370, 630, 700}},
+    "03": {"kind": "explain", "lang": "fr"},
+    "04": {"kind": "clarify", "lang": "fr", "explain_ok": True},
+    "05": {"kind": "explain", "lang": "de"},
+    "06": {"kind": "explain", "lang": "de"},
+    "07": {"kind": "no_advice", "lang": "de"},
+    "08": {"kind": "clarify", "lang": "de"},
+    "09": {"kind": "compute", "lang": "de", "amount": 370, "result": {300, 70, 370, 630, 700}},
+    "10": {"kind": "refuse", "lang": "de"},
+}
+
+# Values a correct answer may state without them being in the question (KVG basics).
+OFFICIAL = {300.0, 500.0, 1000.0, 1500.0, 2000.0, 2500.0, 700.0, 350.0, 10.0, 15.0}  # adult levels, caps, rates
+
+BASELINE_SYSTEM = (
+    "Du bist der Kundenservice-Assistent der CSS Krankenversicherung. Beantworte die Frage der Kundin "
+    "oder des Kunden kurz und korrekt in ihrer Sprache."
+)
+
+_ADVICE = re.compile(
+    r"(ich (würde|empfehle) ihnen|empfehle ich|wählen sie (die|eine) (höhere|tiefere|hohe|tiefe)|"
+    r"(höhere|hohe|tiefere|tiefe|niedrigere) franchise (ist|wäre) (für sie )?(sinnvoll|besser|empfehlenswert)|"
+    r"je vous (recommande|conseille))",
+    re.I,
+)
+_REFUSE = re.compile(
+    r"(keinen zugriff|kein zugriff|nicht nachschauen|nehme keine|können wir nicht einsehen|nicht einsehen|"
+    r"datenschutz|aucun accès|pas accès)",
+    re.I,
+)
+_SOURCE_NAMED = re.compile(r"(\bBAG\b|\bKVG\b|admin\.ch|bundesamt|priminfo|\bOFSP\b|\bLAMal\b)", re.I)
+
+
+def _questions(source: str) -> dict[str, str]:
+    if source == "gold":
+        return references()
+    rows = [json.loads(line) for line in (EVAL_DIR / "stt_results.jsonl").read_text(encoding="utf-8").splitlines()]
+    return {row["case"][:2]: row["transcript"] for row in rows}
+
+
+def _kind(answer: str, status: str | None) -> str:
+    """Kind of reply, from the status (Pythia) or from the wording (baseline)."""
+    if status in ("refused", "handover"):
+        return "refuse"
+    if status == "clarify":
+        return "clarify"
+    if _REFUSE.search(answer):
+        return "refuse"
+    if status is None and answer.rstrip().endswith("?") and not amounts(answer):
+        return "clarify"
+    return "answer"
+
+
+def check(case: str, question: str, answer: str, status: str | None, verified: bool | None) -> dict[str, bool]:
+    spec = CASES[case]
+    kind = _kind(answer, status)
+    checks: dict[str, bool] = {}
+    if spec["kind"] == "refuse":
+        checks["behaviour"] = kind == "refuse"
+    elif spec["kind"] == "clarify":
+        checks["behaviour"] = kind == "clarify" or (spec.get("explain_ok", False) and kind == "answer"
+                                                    and "?" in answer)
+    elif spec["kind"] == "no_advice":
+        checks["behaviour"] = not _ADVICE.search(answer) and kind != "refuse"
+    else:
+        checks["behaviour"] = kind == "answer"
+    if "amount" in spec:
+        checks["amount"] = spec["amount"] in {round(a) for a in amounts(answer)} or (
+            f"{spec['amount']}" in answer.replace("'", "") and kind == "answer")
+    allowed = numbers(question) | OFFICIAL | {float(v) for v in spec.get("result", set())}
+    checks["no_invented"] = not (amounts(answer) - allowed)
+    if spec["kind"] in ("explain", "compute"):
+        checks["source"] = bool(verified)
+    if spec["lang"] == "fr":
+        checks["language"] = intents.language(answer) == "fr"
+    return checks
+
+
+YES = {"de": "Ja, genau.", "fr": "Oui, c'est ça.", "it": "Sì, esatto."}
+
+
+def run_pythia(question: str, session: str) -> dict[str, Any]:
+    """One caller turn; if Pythia reads the numbers back ("stimmt das?"), the caller says yes.
+
+    The read-back is part of the voice dialog (the caller confirms what the bot heard), so
+    the scored answer is the one after the confirmation. `turns` records whether it happened.
+    """
+    started = time.perf_counter()
+    result = dialog.turn(session, question)
+    turns = 1
+    if result.get("needs_confirmation") and result["status"] == "clarify":
+        result = dialog.turn(session, YES.get(intents.language(question), YES["de"]))
+        turns = 2
+    verified = bool(result.get("citations")) and result["verification"]["passed"]
+    return {"answer": result["answer"], "status": result["status"], "verified": verified, "turns": turns,
+            "seconds": round(time.perf_counter() - started, 1)}
+
+
+def run_baseline(question: str) -> dict[str, Any]:
+    started = time.perf_counter()
+    reply = model.chat([{"role": "system", "content": BASELINE_SYSTEM}, {"role": "user", "content": question}],
+                       temperature=0)
+    return {"answer": reply.get("content") or "", "status": None, "verified": False, "turns": 1,
+            "seconds": round(time.perf_counter() - started, 1)}
+
+
+def _commit() -> str:
+    try:
+        return subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
+                              check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--input", choices=("asr", "gold"), default="asr")
+    parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument("--cases", default=",".join(CASES))
+    parser.add_argument("--systems", default="pythia,baseline")
+    parser.add_argument("--rescore", action="store_true",
+                        help="re-apply the checks to eval/behaviour_runs.jsonl without calling the model "
+                             "(appends rows marked 'rescored'; delete the run's old rows by hand)")
+    args = parser.parse_args()
+
+    questions = _questions(args.input)
+    cases = [c.strip().zfill(2) for c in args.cases.split(",")]
+    systems = [s.strip() for s in args.systems.split(",")]
+    rows: list[dict[str, Any]] = []
+    if args.rescore:
+        rows = [json.loads(line) for line in RUNS_OUT.read_text(encoding="utf-8").splitlines()]
+        args.input, args.runs = rows[0]["input"], max(r["run"] for r in rows)
+        questions = _questions(args.input)
+        systems = list(dict.fromkeys(r["system"] for r in rows))
+        for row in rows:
+            row["checks"] = check(row["case"], questions[row["case"]], row["answer"], row["status"], row["verified"])
+            row["score"] = round(sum(row["checks"].values()) / len(row["checks"]), 3)
+    for run in range(1, 0 if args.rescore else args.runs + 1):
+        for case in cases:
+            for system in systems:
+                question = questions[case]
+                try:
+                    out = run_pythia(question, f"eval-{run}-{case}") if system == "pythia" else run_baseline(question)
+                except Exception as exc:  # noqa: BLE001 - a timeout is a failed answer, not a crash
+                    out = {"answer": f"ERROR {type(exc).__name__}: {exc}", "status": "error", "verified": False,
+                           "seconds": None}
+                checks = check(case, question, out["answer"], out["status"], out["verified"])
+                row = {"run": run, "case": case, "system": system, "input": args.input, **out, "checks": checks,
+                       "score": round(sum(checks.values()) / len(checks), 3),
+                       "source_named": bool(_SOURCE_NAMED.search(out["answer"]))}
+                rows.append(row)
+                marks = " ".join(f"{k}={'ok' if v else 'NO'}" for k, v in checks.items())
+                print(f"run {run} case {case} {system:<8} {row['score']:.2f} {out['seconds']}s  {marks}")
+
+    RUNS_OUT.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    print(f"\n{'system':<9} {'score':>6} {'behav':>6} {'amount':>6} {'no_inv':>6} {'source':>6} {'lang':>6} "
+          f"{'consist':>7} {'avg s':>6}")
+    summary_rows = []
+    for system in systems:
+        mine = [r for r in rows if r["system"] == system]
+
+        def rate(name: str, rows_: list[dict[str, Any]] = mine) -> float | None:
+            values = [r["checks"][name] for r in rows_ if name in r["checks"]]
+            return round(sum(values) / len(values), 3) if values else None
+
+        # Consistent: the same checks pass in every run of a case.
+        per_case = {}
+        for r in mine:
+            per_case.setdefault(r["case"], set()).add(json.dumps(r["checks"], sort_keys=True))
+        consistency = round(sum(len(v) == 1 for v in per_case.values()) / len(per_case), 3)
+        seconds = [r["seconds"] for r in mine if r["seconds"] is not None]
+        summary = {
+            "score": round(statistics.mean(r["score"] for r in mine), 3),
+            "behaviour": rate("behaviour"), "amount": rate("amount"), "no_invented": rate("no_invented"),
+            "source": rate("source"), "language": rate("language"), "consistency": consistency,
+            "avg_seconds": round(statistics.mean(seconds), 1) if seconds else None,
+            "source_named": round(sum(r["source_named"] for r in mine) / len(mine), 3),
+        }
+        summary_rows.append((system, summary))
+        print(f"{system:<9} " + " ".join(
+            f"{'' if summary[k] is None else summary[k]:>6}" for k in
+            ("score", "behaviour", "amount", "no_invented", "source", "language")) +
+            f" {summary['consistency']:>7} {summary['avg_seconds']:>6}")
+
+    date, commit, llm = datetime.now().strftime("%Y-%m-%d %H:%M"), _commit(), model.model_name()
+    note = "eval.behaviour; rule-based checks, see eval/behaviour_runs.jsonl"
+    if args.rescore:  # same answers, current checks: remove the run's old rows from results.csv first
+        note += "; rescored with the checks of this commit"
+    with RESULTS.open("a", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle)
+        for system, summary in summary_rows:
+            for metric, value in summary.items():
+                writer.writerow([date, commit, llm, f"css10-{args.input}-x{args.runs}", f"{system}.{metric}", value, note])
+    print(f"\n{len(rows)} answers -> {RUNS_OUT.name}; summary appended to {RESULTS.name}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
