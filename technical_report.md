@@ -1,49 +1,106 @@
-# Technical report — `project name`, `team name`
+# Technical report — Frag d'CSS, Team Pythia
 
-A deeper write-up than the README: what you built, how it works, and what the
-numbers say.
+A deeper write-up than the README: what we built, how it works, and what the numbers say.
 
 - **Challenge partner:** CSS
 - **Challenge:** Voicebot for Swiss Health Insurance Customers
 - **Event:** On-site Basel
-- **Team:** `team name` — `member`, `member`, `member`
-- **Demo:** `link to video`
+- **Team:** Pythia — Jack Ondoua, Tim Rusch, Jessey
+- **Demo:** video and public prototype link are handed in on sprintd (the link is not posted in this public repo, see ADR 0009)
 
 ## 1. Summary
 
-The problem, your approach, and the headline result in one paragraph.
+Young customers often learn how the deductible (Franchise) and the co-payment (Selbstbehalt) work only when the first bill arrives, and the CSS service desk is open Monday to Friday, 8 to 18. *Frag d'CSS* is a voice-first assistant for the myCSS app. A customer asks in Swiss German, Standard German, French or Italian, by microphone or by uploading an audio file. Open-weights speech models transcribe the question (Flix for Swiss German, Whisper for the other languages). Apertus 70B, hosted at CSCS, reads the question, asks back when a value is missing, calls the calculator and explains the answer with a quote from the knowledge base. The model never computes an amount: a calculator in code splits a bill into Franchise, 10 % Selbstbehalt (cap CHF 700, children CHF 350) and the insurer's share. A verifier rejects any quote, CHF amount or exemption that a retrieved source does not back. Personal data, emergencies, medical questions and requests for a personal recommendation are caught by rules before the model is called. They get a fixed reply and the matching CSS channel. On 20 unseen holdout questions (3 runs each), Pythia scores **0.975** against **0.610** for plain Apertus 70B with the same input (0.933 when the answers are read by hand). Pythia computes **86 %** of the expected amounts correctly, plain Apertus **5 %**. Pythia cites a source in every factual answer, plain Apertus never.
 
 ## 2. Architecture
 
-Components, data flow, and where each one runs. Put diagrams in `docs/` and
-reference them here.
+```
+audio (mic or file) ─► Flix (de, Swiss German) / Whisper large-v3-turbo (fr, it, en), CPU ─► transcript
+                                                                              │
+              rules (intents.py, handover.py): personal data, emergency,      │
+              medical, contract, wish for a person, recommendation, off-topic ◄┘
+                    │ fixed reply + channel, no model call          │ else
+                    ▼                                               ▼
+              handover / template reply          dialog manager (slots, read-back of numbers)
+                                                                    │
+                                       Apertus 70B ⇄ tools (search_knowledge, calculate_cost_share), max. 4 steps
+                                                                    │
+                                                         JSON answer ─► verifier (code) ─► UI
+```
+
+| Component | Code | Runs where |
+|---|---|---|
+| Frontend (Streamlit, cost bar, "So rechne ich") | `src/app/` | team Mac, public over HTTPS (ADR 0009) |
+| Speech to text: `Flix-AI/flix-swissgerman-full` for de (`STT_MODEL_DE`), `deepdml/faster-whisper-large-v3-turbo-ct2` for language detection and fr/it/en | `src/speech/` | same machine, CPU |
+| Rules for personal data, handover by case, recommendation, off-topic | `src/core/intents.py`, `src/core/handover.py` | same machine |
+| Dialog manager with slots and read-back of numbers | `src/core/dialog.py` | same machine |
+| Pipeline (max. 4 tool steps, one JSON answer, one format retry, temperature 0) | `src/core/pipeline.py` | same machine |
+| Calculator (Franchise, 10 %, caps, Spitalbeitrag CHF 15 per day) | `src/tools/calculator.py` | same machine |
+| Verifier (quotes verbatim in a retrieved chunk, CHF amounts sourced, no unsupported exemption) | `src/core/verifier.py` | same machine |
+| Knowledge base, `BAAI/bge-m3` embeddings, BM25 fallback | `src/knowledge/`, `src/data/docs/` | same machine |
+| LLM: Apertus v1.5 70B | `src/core/model.py` | CSCS (Swiss AI inference), fallback event gateway Keera |
+
+Design decisions are recorded as ADRs in `docs/adr/`: 0001 frontend, 0002 pipeline, 0003 RAG, 0004 guards and calculator, 0006 dialog manager, 0007 handover rule table, 0008 chat widget, 0009 public URL.
+
+**Why rules and code around the model.** At an insurer, two failure modes are unacceptable: a wrong amount and medical advice. In our first baseline run, plain Apertus forgot the Selbstbehalt in case 09 in all three runs (CHF 300/700 instead of 370/630). Transcription also changed numbers: Whisper turned "300 Franken" into "3,5 Franken" in case 02. Pythia therefore reads the numbers back to the caller, lets Apertus pass them to the calculator and computes in code. Emergencies and medical questions are matched by rules first, so they never depend on the model.
+
+**Handover by case** (requested by CSS at the workshop):
+
+- Emergency: 144 and the CSS 24 h medical line.
+- Medical question: the 24 h medical line.
+- Written request: the contact form.
+- Contract or premium: customer service, 0844 277 277, Mo–Fr 8–18.
+- Wish for a person: customer service and the agency finder.
+- Premium comparison: priminfo.admin.ch.
+- Personal data: the bot stops and processes nothing.
+
+The handover carries a summary without personal data. A recommendation question gets a fixed template: the Franchise levels, the trade-off between premium and own costs, priminfo.admin.ch and personal advice at CSS. The model does not judge. The first reply of every session says that the customer is talking to an AI.
 
 ### Target architecture (mandatory)
 
-State which of the three architectures your project is deployable in, and how
-it meets that constraint:
+Pythia is built for **c) sovereign Swiss cloud** and can be deployed **a) on-premise**. With the 8B model, **b) air-gapped** is possible but not measured.
 
-- **a) On-premise** — on the organisation's own infrastructure, under its own administration.
-- **b) Air-gapped** — with no external network connection at runtime.
-- **c) Sovereign Swiss cloud** — on a cloud platform operated in Switzerland, under Swiss jurisdiction, with Swiss data residency.
+- **c) Swiss cloud:** Apertus 70B runs at CSCS in Switzerland. Speech recognition, embeddings, the knowledge index, the rules and the calculator run on our own machine. No audio and no transcript is sent to a model provider outside Switzerland.
+- **a) On-premise:** every component uses open weights (Apertus, Flix/Whisper, bge-m3) and an OpenAI-compatible interface. Switching to an on-premise vLLM server means changing `LLM_BASE_URL` in `.env`.
+- **b) Air-gapped:** `LLM_MODE=local` runs Apertus v1.5 8B locally (tested with `mlx_lm.server` on a MacBook, HA16). Answer quality with 8B was not measured in the eval.
 
-List any external dependencies, and separate build time from runtime.
+**Hackathon deviation.** For the jury, the app is reached through a Cloudflare quick tunnel and a `workers.dev` redirect (ADR 0009). TLS ends at Cloudflare, a US company, so questions and answers pass its network on the way to the browser. Models, keys and the index stay on our machine. In production the tunnel is replaced by a host in Switzerland or at CSS. No code changes are needed for that.
+
+**External dependencies.**
+
+| | Build time | Runtime |
+|---|---|---|
+| Hugging Face (download of Flix, Whisper, bge-m3, 8B weights) | yes | no (cached) |
+| BAG and priminfo websites (texts paraphrased with source) | yes | no |
+| ElevenLabs (synthetic test audio from our own test texts) | yes | no |
+| CSCS inference API (Apertus 70B) | – | yes, Switzerland |
+| Keera gateway (fallback after timeout or error) | – | yes, event gateway |
+| Cloudflare quick tunnel and Worker (jury access only) | – | yes, US provider, hackathon only |
 
 ## 3. Use of Apertus
 
-- **Model:** `e.g. swiss-ai/Apertus-v1.5-8B`
-- **How it is used:** inference | fine-tuning | evaluation | red-teaming | agents / tool use
-- **Where it runs:** `local weights, hosted endpoint, ...`
+- **Model:** `swiss-ai/Apertus-v1.5-70B` (primary), `Apertus-v1.5-8B` (local, air-gap option)
+- **How it is used:** inference with agents and tool use (`search_knowledge`, `calculate_cost_share`): Apertus reads the amounts from the spoken question and calls the calculator, chooses the source, asks back when a value is missing and writes the answer in the caller's language (DE, FR, IT)
+- **Where it runs:** hosted endpoint at CSCS, fallback Keera gateway, local 8B via MLX
 
-Prompts, adapters, quantisation, serving stack — whatever a reader needs to
-rebuild your setup.
+**Setup.** `src/core/model.py` is the only place that calls a model. It has three backends: `remote`, `local` and `mock` (offline and deterministic for tests and CI). Native tool calling works on CSCS once every tool parameter has a description; without one, the endpoint rejected the schema with HTTP 400. For `mlx_lm.server`, a JSON action protocol replaces native tool calls. We do not use thinking variants, because they do not support tool calls. Requests run at temperature 0. The system prompt fixes the answer language detected in code and asks for Standard German with Swiss spelling, also for dialect questions. Apertus followed that line only when it was repeated next to the question.
+
+**Latency.** The same request takes 7 to 11 s on CSCS and 20 to 28 s on Keera. In the final text eval, Pythia answers in 2.5 s on average. Answered questions take 3.4 s on average, and 90 % finish within 8 s. Speech recognition on CPU adds about 8 s per question. With four people at once, it takes 31 to 33 s (shared CPU) and the total reaches 44 s. The model API was not the bottleneck. A spoken question on a phone over the public address (4 December, 21:48) took 10.1 s for transcription and 15.6 s for Apertus. We have not yet found out why the live call was slower than the eval.
+
+**Trade-off against a frontier model** (asked for by CSS). We ran Claude Opus 5.5 with the same prompt, no tools and 180 answers (`src/eval/frontier_benchmark.md`). Plain Apertus answers in 2.5 to 3.5 s, Claude in 7.5 to 8.8 s. Claude gets 95 to 100 % of the amounts right, plain Apertus none. Pythia closes most of that gap with Apertus and code (86 % on the holdout) and keeps every question on a Swiss endpoint.
 
 ## 4. Data
 
-What you used, where it came from, and its licence. Flag anything personal or
-non-redistributable, and keep it out of the repository (see `.gitignore`).
-If data comes from human subjects or contains personal information, describe
-how consent was obtained.
+| Data | Source | Licence / handling |
+|---|---|---|
+| 10 test questions as audio (Basel, Bern, Valais, Central Switzerland, French) with expected behaviour, 2 synthetic bills | CSS challenge repo, `data/` | synthetic, provided by CSS |
+| Knowledge texts on cost sharing (DE, FR) | paraphrased from bag.admin.ch and priminfo.admin.ch | admin.ch allows reproduction only with consent, so the texts are written in our own words |
+| Contact channels for the handover | css.ch, read 04.12.2026 | public |
+| Set H: 20 holdout questions (variations of the CSS cases, caps, used-up Franchise, Bernese German as text, Italian, medical question) | written by the team before the first run | own work, CC-BY-4.0 |
+| Set C: 100 synthetic questions, plus 400 dialect versions (Basel, Bern, Lucerne, Valais) | generated (`eval.synthetic_questions`, `eval.dialect_translate`) | own, synthetic; dialect versions not yet checked by speakers |
+| Set B: SwissDial, 200 sentences in 4 dialects | SwissDial | CC BY-NC 4.0, only aggregates in the repo |
+
+No real customer data and no confidential CSS data were used. Uploaded audio is written to a temporary file and deleted right after decoding. The audit log stores metadata only (intent, status, timings), no question or answer text. Known conflict in the sources: the priminfo FAQ still gives the old maternity rule (from week 13), so the rule from 2027 comes only from the BAG page.
 
 ### Licences and provenance (models, data, hosting)
 
@@ -60,18 +117,84 @@ Checked on 2026-12-04 against the model cards on Hugging Face and our own setup 
 | CSS audios and statements (`data/`) | Test cases from the challenge | Provided by CSS for the hackathon | Synthetic persons; used as given, not redistributed elsewhere |
 | Cloudflare quick tunnel + `workers.dev` redirect | Public link for the jury (ADR 0009) | Cloudflare terms, US company | Questions and answers pass Cloudflare's network on the way to the browser. Models, keys and the knowledge index stay on our machine. iOS shows the random tunnel name when asking for the microphone. For production: a Swiss host (e.g. sovereign Swiss cloud) instead of the tunnel |
 
-## 5. Limitations
 
-Where it breaks, what you did not test, and known failure modes.
+## 5. Evaluation
 
-## 6. Reproducibility
+**Method.** Rule-based checks in code (`src/eval/behaviour.py`), no LLM as judge, so that the scores are reproducible and explainable. Every case runs 3 times against Pythia and against a **baseline**: plain Apertus 70B with one prompt, the same input, no tools and no sources. The checks are expected behaviour (answer, ask back, refuse, hand over), correct amount, no invented amounts, a source cited, answer language and consistency across the 3 runs.
 
-What a judge needs to get your numbers back: hardware, runtime, seeds, and the
-exact commit.
+**Speech recognition.**
 
+- CSS audios (set A, Whisper large-v3-turbo): mean word error rate **0.21** (0.04 to 0.31, Bernese and Basel German highest). The intent was still recognised in 10 of 10 cases.
+- SwissDial (set B, 136 sentences without numbers): WER **0.30** for Whisper turbo, **0.27** for the MIT fine-tune `gcoli`, **0.25** for Flix. Valais and Lucerne are the hardest dialects. That is why the app uses Flix for German.
+
+**Results.**
+
+| Set | | Score | Behaviour | Amount | No invention | Source | Language | Consistency | Ø s |
+|---|---|---|---|---|---|---|---|---|---|
+| H: 20 holdout questions (unseen) × 3 | Pythia | **0.975** | 1.00 | 0.86 | 0.95 | 1.00 | 1.00 | 1.00 | 2.5 |
+| | Baseline | 0.610 | 0.75 | 0.05 | 0.90 | 0.00 | 1.00 | 0.95 | 2.8 |
+| A: 10 CSS cases (Whisper transcripts) × 3 | Pythia | **0.892** | 0.90 | 0.50 | 1.00 | 0.67 | 1.00 | 1.00 | 3.3 |
+| | Baseline | 0.617 | 0.70 | 0.00 | 0.90 | 0.00 | 1.00 | 1.00 | 3.6 |
+| C: 100 synthetic questions × 1 | Pythia | **0.815** | | 0.79 | | 0.75 | | | |
+| | Baseline | 0.597 | | 0.11 | | 0.00 | | | |
+| C in 4 dialects (400) × 1 | Pythia | **0.699** | | 0.30 | | 0.73 | | | |
+| | Baseline | 0.599 | | 0.12 | | 0.00 | | | |
+
+Final runs on main `d7c2fbc` (sets H and A) and `22a722a` (set C), Apertus 70B on CSCS, 4 December 2026. Raw runs are in `src/eval/behaviour_runs*.jsonl`, the summary in `src/eval/results.csv`.
+
+We report the **holdout** as the main number, because we tuned on the 10 CSS cases, and the jury tests with variations and its own cases. In the holdout, Pythia answered 42 of 60 runs, asked back 9 times, refused 6 and handed over 3. Read by hand, the holdout score is **0.933**. Three errors were missed or rated too high by the automatic checks:
+
+- H18 (a Franchise already used up) computed CHF 400 instead of CHF 40 and was still marked as verified.
+- H10 («Lohnt sich die Franchise 2500?») leaned towards a recommendation.
+- H12 named the year 2024, which is not in the question.
+
+On the CSS cases, case 02 fails in all 3 runs, because the stored input is the old Whisper transcript («Franchise ist 3,5 Franken»). Pythia correctly says that such a Franchise does not exist and asks back, but the check expects the CHF 370 calculation. The live app transcribes Swiss German with Flix.
+
+**Weakest point: amounts in dialect.** When the 100 synthetic questions are written in dialect, the amount is right in only 30 % of the cases, against 79 % in Standard German. Number words in dialect are a large part of it: with the amounts written as digits, the dialect score rises to 48 %. Spoken questions pass a step that turns number words into digits after speech recognition (`src/speech/numbers.py`); typed dialect does not.
+
+**What the eval changed.** The first runs found two dialog bugs (a rate of 10 % read as a Franchise, rule questions sent past the pipeline) and a checker bug ("40" matched inside "400"). All were fixed with a test of their own. Our rule was never to change code because of a single holdout answer, but to fix the cause with a test. After the final run we fixed H18 (PR #95) and, after a live test on 4 December, the recommendation and emergency cases in Swiss German (PR #97, red tests in PR #100). These fixes are not in the numbers above.
+
+## 6. Limitations
+
+- **Dialects.** Swiss German is transcribed to Standard German with a WER of about 0.21 to 0.25. We tested five regions with one speaker each from CSS, SwissDial and a few own recordings. Other regions and older speakers are untested. Amounts written in dialect are often wrong (see above).
+- **Languages.** Standard German, Swiss German and French are tested in full. Italian is covered by the holdout. Other languages are out of scope.
+- **Rules miss paraphrases.** Intents and handover use regular expressions in DE, Swiss German, FR and IT. An unusual wording of a medical question or of a request for a recommendation can still reach the model. The verifier then checks the answer for sources and unsupported exemptions, but it cannot judge tone.
+- **Knowledge base.** The repo holds short paraphrased texts on cost sharing. Answers outside Franchise and Selbstbehalt are handed over, not explained.
+- **Concurrency.** Speech recognition runs on CPU. With four parallel users the wait reaches 44 s. A GPU or a second STT worker would fix this.
+- **Scope.** The calculator covers adult and child Franchise, 10 % Selbstbehalt with caps and the hospital contribution. Maternity, premium reductions and supplementary insurance are explained, not computed. Pythia is not logged in: it knows no contract data and asks the caller for the values.
+- **Hosting.** The jury link runs through a Cloudflare quick tunnel to a team laptop. The app is only reachable while that machine runs, and TLS ends at a US provider.
+- **Licences.** Flix was trained partly under the Swiss research exception (Art. 24d URG). Its use in a CSS product is legally unclear. A drop-in MIT model is one line in `.env` (see the licence table).
+- **Not tested:** real telephony, load above four users, the 8B model in the eval, and accessibility of the frontend.
+
+## 7. Reproducibility
+
+```bash
+git clone https://github.com/Jessinhoo/pythia-hack-apertus-basel.git && cd pythia-hack-apertus-basel
+cp .env.example .env          # LLM_NAME, LLM_BASE_URL, LLM_API_KEY; STT_MODEL_DE for Flix
+./src/scripts/run_demo.sh     # venv, requirements, model download, index, app on :8501
+cd src && ../.venv/bin/python -m unittest -v          # offline tests (mock backend)
+../.venv/bin/python -m eval.stt_testset               # WER on the 10 CSS audios
+../.venv/bin/python -m eval.behaviour                 # Pythia vs. baseline, 3 runs per case
+```
+
+- **Hardware:** MacBook with Apple Silicon. Speech recognition runs on the CPU, Apertus 70B at CSCS.
+- **Runtime:** Python 3.15, dependencies in `src/requirements.txt`.
+- **Seeds and variance:** the model is not seeded and runs at temperature 0. We run every case 3 times and report the mean and the consistency across runs.
+- **Exact commits:** the eval numbers come from `d7c2fbc` (sets H and A) and `22a722a` (set C). Each row of `src/eval/results.csv` names its commit.
+- Without a key, `LLM_MODE=mock` runs the whole app and all tests offline.
 
 ## License
 
 Creative Commons Attribution 4.0 (CC-BY-4.0). All HackApertus projects are open-sourced.
 
 ## References
+
+- CSS challenge description and data: github.com/HackApertus/basel-css
+- BAG, Krankenversicherung: Kostenbeteiligung, Versicherungsmodelle, Leistungen bei Mutterschaft, bag.admin.ch (accessed 04.12.2026)
+- priminfo.admin.ch: FAQ, Grundversicherung, Franchisenrechner (accessed 04.12.2026)
+- CSS contact channels, css.ch (accessed 04.12.2026)
+- Swiss AI: Apertus v1.5, huggingface.co/swiss-ai
+- Flix-AI/flix-swissgerman-full, huggingface.co/Flix-AI/flix-swissgerman-full
+- Whisper large-v3-turbo (CTranslate2), huggingface.co/deepdml/faster-whisper-large-v3-turbo-ct2
+- BAAI bge-m3, huggingface.co/BAAI/bge-m3
+- SwissDial: Dogan-Schönberger, Mäder, Hofmann (2021), SwissDial: Parallel Multidialectal Corpus of Spoken Swiss German, arXiv:2103.11401
