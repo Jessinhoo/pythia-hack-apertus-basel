@@ -484,3 +484,71 @@
   font-size: var(--py-text-base);
   font-weight: var(--py-weight-regular);
 }
+
+/* --- JE2: view switch, heard note, amount read-back, evaluation view ------------ */
+/* View switch "Fragen | Evaluation": same pills as the translation row, centred above the card. */
+.stApp .st-key-view { align-self: center; position: relative; z-index: 1; margin: var(--py-space-2) 0 var(--py-space-1); }
+.stApp .st-key-view [role="radiogroup"] { gap: var(--py-space-1); }
+.stApp .st-key-view button[role="radio"] {
+  min-height: 2.25rem;
+  padding: 0 var(--py-space-3);
+  border: 1px solid var(--py-blue-900);
+  border-radius: var(--py-radius-pill);
+  background: var(--py-white);
+  color: var(--py-blue-900);
+  font-size: var(--py-text-sm);
+}
+.stApp .st-key-view button[role="radio"]:hover { background: var(--py-sand-200); }
+.stApp .st-key-view button[role="radio"][aria-checked="true"] {
+  background: var(--py-blue-900);
+  border-color: var(--py-blue-900);
+  color: var(--py-white);
+}
+.stApp .st-key-view button[role="radio"] * { color: inherit; font-family: var(--py-font-sans); }
+.stApp .app-heard { margin: 0; color: var(--py-blue-text-2); font-size: var(--py-text-sm); }
+.stApp .st-key-amount_check {
+  background: var(--py-sand-100);
+  border-color: var(--py-gray-200);
+  border-radius: var(--py-radius-card);
+  gap: var(--py-space-2);
+}
+.stApp .app-amount__text { margin: 0; color: var(--py-blue-900); font-size: var(--py-text-lead); }
+.stApp .st-key-amount_row { gap: var(--py-space-2); flex-wrap: wrap; }
+.stApp .st-key-amount_row > div { flex: 0 0 auto; width: auto; }
+.stApp .app-amount__fix { margin: 0; color: var(--py-blue-900); }
+.stApp [class*="st-key-uploaded"] [data-testid="stWidgetLabel"] p { color: var(--py-blue-text-2); font-size: var(--py-text-sm); }
+
+.app-eval { display: grid; gap: var(--py-space-2); color: var(--py-blue-900); }
+.stApp .app-eval h2 { margin: var(--py-space-3) 0 0; font-size: var(--py-text-lead); color: var(--py-blue-900); }
+.stApp .app-eval h3 { margin: var(--py-space-2) 0 0; font-size: var(--py-text-base); color: var(--py-blue-900); }
+.stApp .app-eval p { margin: 0; }
+.app-eval__scroll { overflow-x: auto; }
+.app-eval__table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--py-white);
+  font-size: var(--py-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.app-eval__table th, .app-eval__table td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--py-gray-200);
+  text-align: left;
+  vertical-align: top;
+}
+.app-eval__table thead th { background: var(--py-sand-100); font-weight: var(--py-weight-bold); }
+.app-eval__table td { white-space: nowrap; }
+.app-eval__table--text td { white-space: normal; min-width: 8rem; }
+.app-eval__table tbody th { font-weight: var(--py-weight-regular); }
+.app-eval__best { font-weight: var(--py-weight-bold); }
+.app-eval__total th, .app-eval__total td { border-top: 2px solid var(--py-blue-900); }
+.app-eval__total th { font-weight: var(--py-weight-bold); }
+.stApp .app-eval__note { color: var(--py-blue-text-2); font-size: var(--py-text-sm); }
+
+/* Narrow phones: the microphone hint wraps instead of being cut off at the right edge. */
+@media (max-width: 480px) {
+  .stApp [class*="st-key-recorded"] div:has(+ [data-testid="stAudioInputWaveSurfer"])::before {
+    white-space: normal;
+    font-size: var(--py-text-sm);
+  }
+}
