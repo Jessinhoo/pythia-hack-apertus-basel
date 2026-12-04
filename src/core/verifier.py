@@ -4,7 +4,8 @@ Rules (kept deliberately simple and explainable):
 
 - An `answered` result needs at least one citation.
 - Every citation must point to a chunk that a tool actually returned in this run.
-- Every quote must appear verbatim in that chunk (whitespace and case normalised).
+- Every quote must appear verbatim in that chunk (whitespace and case normalised;
+  edge punctuation and "…" cuts are tolerated, each fragment must still match).
 - Every CHF amount in an `answered` text must appear in one of the cited chunks
   or in the user's question (no invented numbers; amounts come from sources,
   the calculator or the user).
@@ -28,16 +29,20 @@ def _normalise(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
-# "1'200", "1’200" and the French "1 000" (space, no-break or narrow no-break space).
-_AMOUNT_NUM = r"(\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?|\d[\d'’]*(?:[.,]\d{1,2})?)"
+# "1'200", "1’200", the French "1 000" (space, no-break or narrow no-break space) and the
+# English "1,200" (comma + exactly three digits; a decimal comma has at most two).
+_EN_THOUSANDS = r"\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?"
+_AMOUNT_NUM = r"(" + _EN_THOUSANDS + r"|\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?|\d[\d'’]*(?:[.,]\d{1,2})?)"
 _AMOUNT = re.compile(
     r"(?:CHF|Fr\.)\s*" + _AMOUNT_NUM + r"|" + _AMOUNT_NUM + r"\s*(?:CHF|Franken|francs|franchi|Fr\.)",
     re.I,
 )
-_NUMBER = re.compile(r"\d[\d'’]*(?:[.,]\d{1,2})?")
+_NUMBER = re.compile(_EN_THOUSANDS + r"|\d[\d'’]*(?:[.,]\d{1,2})?")
 
 
 def _num(text: str) -> float:
+    if re.fullmatch(_EN_THOUSANDS, text):
+        return float(text.replace(",", ""))
     for sep in ("'", "’", " ", "\u00a0", "\u202f"):
         text = text.replace(sep, "")
     return float(text.replace(",", "."))
@@ -49,7 +54,8 @@ def amounts(text: str) -> set[float]:
 
 
 def numbers(text: str) -> set[float]:
-    return {_num(n) for n in _NUMBER.findall(text)}
+    # Plain numbers plus CHF amounts, so "1 000 francs" counts as 1000 (and 1, 0).
+    return {_num(n) for n in _NUMBER.findall(text)} | amounts(text)
 
 
 @dataclass
@@ -60,6 +66,27 @@ class Verification:
 
     def to_dict(self) -> dict:
         return {"passed": self.passed, "checked": self.checked, "failures": self.failures}
+
+
+# Models shorten a sentence and close it with their own full stop, or mark a cut
+# with an ellipsis. Edge punctuation is ignored and every fragment between
+# ellipses must still appear verbatim, in order.
+_ELLIPSIS = re.compile(r"\s*(?:\.{3}|…|\[\.\.\.\]|\[…\])\s*")
+_EDGE = ".,;:!? \"'()"
+
+
+def _quoted(quote: str, chunk: str) -> bool:
+    fragments = [f.strip(_EDGE) for f in _ELLIPSIS.split(quote)]
+    fragments = [f for f in fragments if f]
+    if not fragments:
+        return False
+    position = 0
+    for fragment in fragments:
+        found = chunk.find(fragment, position)
+        if found < 0:
+            return False
+        position = found + len(fragment)
+    return True
 
 
 def verify(answer: Answer, sources: dict[str, str], question: str = "") -> Verification:
@@ -81,7 +108,7 @@ def verify(answer: Answer, sources: dict[str, str], question: str = "") -> Verif
         quote = _normalise(citation.quote)
         if not quote:
             failures.append(f"empty quote for '{citation.source}'")
-        elif quote not in _normalise(chunk):
+        elif not _quoted(quote, _normalise(chunk)):
             failures.append(f"quote not found verbatim in '{citation.source}'")
 
     if answer.status == "answered":

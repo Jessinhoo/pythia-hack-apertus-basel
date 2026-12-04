@@ -68,6 +68,9 @@ SYSTEM_JSON = (
 )
 
 
+LANGUAGE_NAMES = {"de": "German", "fr": "French", "it": "Italian", "en": "English"}
+
+
 def tool_mode() -> str:
     chosen = os.getenv("LLM_TOOL_MODE", "native").strip().lower()
     return chosen if chosen in ("native", "json") else "native"
@@ -262,6 +265,31 @@ def _needs_calculator(intent: str, answer: Answer, sources: dict[str, str]) -> b
 USER_INPUTS = ("costs", "franchise")
 
 
+DIALECT_REWRITE = (
+    "Schreibe den folgenden Text in korrektes Hochdeutsch (Schweizer Rechtschreibung mit \"ss\") um. "
+    "Behalte Inhalt, alle Zahlen und Beträge genau bei. Gib nur den umgeschriebenen Text aus."
+)
+
+
+def _to_standard_german(text: str, small: bool, trace: list[dict[str, Any]]) -> str:
+    """Rewrite a dialect answer in Standard German (one model call).
+
+    Seen with hosted Apertus 70B: a question in Basel German got a Swiss German
+    answer although the prompt asks for Standard German. Keeps the original
+    text if the call fails or the rewrite drops an amount.
+    """
+    try:
+        reply = model.chat([{"role": "system", "content": DIALECT_REWRITE},
+                            {"role": "user", "content": text}], small=small, temperature=0)
+    except Exception:  # noqa: BLE001 - a failed rewrite keeps the answer, it does not fail the run
+        trace.append({"step": "dialect_rewrite", "ok": False})
+        return text
+    rewritten = (reply.get("content") or "").strip()
+    ok = bool(rewritten) and amounts(text) <= amounts(rewritten) and not intents.is_dialect(rewritten)
+    trace.append({"step": "dialect_rewrite", "ok": ok})
+    return rewritten if ok else text
+
+
 def _invented_inputs(name: str, arguments: Any, question: str) -> list[str]:
     """Calculator inputs the model made up: not stated anywhere in `question`.
 
@@ -298,6 +326,24 @@ def _ask_for(missing: list[str], language: str) -> Answer:
     return Answer(status="clarify", answer=text[key], citations=[], language=language)
 
 
+# The knowledge base is German and French only. English questions get the German
+# terms added so the keyword search finds the right chunks (the answer stays English).
+_EN_TERMS = {
+    "deductible": "Franchise", "excess": "Franchise", "co-payment": "Selbstbehalt", "copayment": "Selbstbehalt",
+    "co-pay": "Selbstbehalt", "copay": "Selbstbehalt", "retention": "Selbstbehalt", "share": "Selbstbehalt",
+    "hospital": "Spitalbeitrag Spital", "contribution": "Beitrag", "child": "Kinder", "children": "Kinder",
+    "maximum": "höchstens", "limit": "höchstens", "bill": "Rechnung Kosten", "insurance": "Grundversicherung",
+}
+
+
+def _search_query(question: str) -> str:
+    if intents.language(question) != "en":
+        return question
+    lowered = question.lower()
+    extra = [german for english, german in _EN_TERMS.items() if english in lowered]
+    return question + (" " + " ".join(dict.fromkeys(extra)) if extra else "")
+
+
 def _prefetch(question: str, sources: dict[str, str], trace: list[dict[str, Any]]) -> str:
     """Search the knowledge base with the question before the first model call.
 
@@ -307,7 +353,7 @@ def _prefetch(question: str, sources: dict[str, str], trace: list[dict[str, Any]
     chunks to cite; the model may still search again with a better query.
     Returns the context block for the system prompt.
     """
-    arguments = {"query": question, "k": 3}
+    arguments = {"query": _search_query(question), "k": 3}
     result = registry.execute("search_knowledge", arguments)
     _collect_sources(result, sources)
     trace.append({"step": "prefetch", "tool": "search_knowledge", "arguments": arguments, "ok": result["ok"]})
@@ -344,6 +390,17 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
         messages[0]["content"] += "\n\n" + intents.NO_RECOMMENDATION_HINT
     elif intent == "calculate":
         messages[0]["content"] += "\n\nThe user asks about amounts: call calculate_cost_share."
+    # Seen with hosted Apertus 70B: an English question was answered in German, because the
+    # sources and the calculator explanation are German. The language is detected in code.
+    name = LANGUAGE_NAMES.get(language, "German")
+    messages[0]["content"] += (f"\n\nThe user writes in {name}. Write \"answer\" in {name} (also when the "
+                               f"sources are in another language) and set \"language\": \"{language}\".")
+    if language == "de":  # Swiss German input is detected as "de"; the written answer is never dialect
+        messages[0]["content"] += (" Always write Standard German (Hochdeutsch, Swiss spelling with \"ss\"), "
+                                   "never Swiss German dialect, even when the question is written in dialect.")
+        # Seen with hosted Apertus 70B: the system line alone was ignored for dialect questions
+        # ("Was isch de Underschied ...?" got a dialect answer); next to the question it holds.
+        messages[1]["content"] = question + "\n\n(Antwort bitte auf Hochdeutsch, nicht in Mundart.)"
     sources: dict[str, str] = {}
     trace: list[dict[str, Any]] = []
     messages[0]["content"] += "\n\n" + _prefetch(question, sources, trace)
@@ -457,6 +514,9 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
             if in_code is not None:
                 answer, answer_source, error = in_code, "code", None
 
+    if answer is not None and language == "de" and answer_source == "model" and intents.is_dialect(answer.answer):
+        answer.answer = _to_standard_german(answer.answer, small, trace)
+
     if answer is None:
         answer = Answer(status="error", answer=error or "unknown error", citations=[], language=language)
         verification = {"passed": False, "checked": 0, "failures": [answer.answer]}
@@ -466,6 +526,7 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
         if not check.passed and answer.status == "answered":
             answer.status = "needs_review"
     answer.intent = intent
+    answer.language = language  # detected in code; the model's own label is not trusted
 
     output = {
         **answer.to_dict(),

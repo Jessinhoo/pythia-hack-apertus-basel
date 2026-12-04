@@ -238,6 +238,9 @@ def warm_up_backend() -> threading.Thread:
 # --- State ---------------------------------------------------------------------
 def _clear() -> None:
     st.session_state["question"] = ""
+    # A recorder's value cannot be set from code; a new key gives an empty recorder.
+    st.session_state["recorder_round"] = st.session_state.get("recorder_round", 0) + 1
+    st.session_state.pop("audio_digest", None)
     st.session_state["result"] = None
     st.session_state["error"] = False
     st.session_state["translate"] = None
@@ -350,7 +353,8 @@ def main() -> None:
         with st.container(horizontal=True, key="ask_row"):
             asked = st.button(BTN_ASK, type="primary", key="ask")
             st.button(BTN_CLEAR, type="secondary", key="clear", on_click=_clear)
-            recorded = st.audio_input(LABEL_RECORD, key="recorded", label_visibility="collapsed")
+            recorded = st.audio_input(LABEL_RECORD, key=f"recorded_{st.session_state.get('recorder_round', 0)}",
+                                      label_visibility="collapsed")
 
     slot = st.empty()
 

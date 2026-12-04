@@ -146,7 +146,7 @@
    takes the rest of the width and wraps below the buttons on narrow screens. */
 .stApp .st-key-ask_row { gap: var(--py-space-2); flex-wrap: wrap; align-items: center; }
 .stApp .st-key-ask_row > :is(.st-key-ask, .st-key-clear) { flex: 0 0 auto; width: auto; }
-.stApp .st-key-ask_row > .st-key-recorded { flex: 1 1 16rem; min-width: 14rem; width: auto; }
+.stApp .st-key-ask_row > [class*="st-key-recorded"] { flex: 1 1 16rem; min-width: 14rem; width: auto; }
 
 /* --- Buttons: pill, small caps (css.ch c-btn) -------------------------------- */
 .stApp [data-testid^="stBaseButton-"] {
@@ -454,10 +454,13 @@
 
 /* Recorder next to the buttons: the microphone is the main input, so it is drawn in brand
    blue on the sand surface instead of Streamlit's pale grey (hard to notice, 04.12.). */
-.stApp .st-key-recorded [data-testid="stAudioInput"] > div { background: var(--py-sand-100); border-color: var(--py-gray-200); }
+.stApp [class*="st-key-recorded"] [data-testid="stAudioInput"] > div { background: var(--py-sand-100); border-color: var(--py-gray-200); }
+/* Streamlit's hover toolbar (download, clear) got the pill button style and showed as two
+   half circles above the recorder; "Leeren" clears the recording, so the toolbar goes. */
+.stApp [class*="st-key-recorded"] [data-testid="stElementToolbar"] { display: none; }
 /* The record button is a filled round button, so it reads as "press here" (04.12.: users
    thought the microphone starts by itself when they press Fragen). */
-.stApp .st-key-recorded [data-testid="stAudioInputActionButton"] {
+.stApp [class*="st-key-recorded"] [data-testid="stAudioInputActionButton"] {
   flex: 0 0 2.75rem;
   width: 2.75rem;
   min-width: 2.75rem;
@@ -467,13 +470,13 @@
   background: var(--py-blue-900);
   color: var(--py-white);
 }
-.stApp .st-key-recorded [data-testid="stAudioInputActionButton"]:hover { background: var(--py-blue-700); color: var(--py-white); }
-.stApp .st-key-recorded [data-testid="stAudioInputActionButton"]:focus-visible { box-shadow: var(--py-focus-ring); }
-.stApp .st-key-recorded [data-testid="stAudioInputActionButton"] svg { width: 1.5rem; height: 1.5rem; }
+.stApp [class*="st-key-recorded"] [data-testid="stAudioInputActionButton"]:hover { background: var(--py-blue-700); color: var(--py-white); }
+.stApp [class*="st-key-recorded"] [data-testid="stAudioInputActionButton"]:focus-visible { box-shadow: var(--py-focus-ring); }
+.stApp [class*="st-key-recorded"] [data-testid="stAudioInputActionButton"] svg { width: 1.5rem; height: 1.5rem; }
 /* Before the first recording Streamlit shows a dotted placeholder where the waveform will
    be; replace the dots with an instruction. The placeholder is gone while recording. */
-.stApp .st-key-recorded div:has(+ [data-testid="stAudioInputWaveSurfer"]) > * { display: none; }
-.stApp .st-key-recorded div:has(+ [data-testid="stAudioInputWaveSurfer"])::before {
+.stApp [class*="st-key-recorded"] div:has(+ [data-testid="stAudioInputWaveSurfer"]) > * { display: none; }
+.stApp [class*="st-key-recorded"] div:has(+ [data-testid="stAudioInputWaveSurfer"])::before {
   content: "Mikrofon antippen und fragen";
   white-space: nowrap;
   color: var(--py-blue-900);
