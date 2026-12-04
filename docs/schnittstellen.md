@@ -15,6 +15,17 @@ How a request enters the system (frontend -> core).
 - **Required fields:** `question` (non-empty string, any language)
 - **Optional:** `small=True` uses the 8B model (`LLM_NAME_SMALL`)
 - **Example:** `run("Wie hoch ist der Selbstbehalt bei Diebstahl?")`
+- **Multi-turn (T3, 04.12.):** `core.dialog.turn(session_id: str | None, text: str, *, small: bool = False) -> dict`.
+  Same standard output (section 2) plus `session_id` (new id if `None` or unknown), `slots` and `needs_confirmation`.
+  Sessions are in memory only (dict keyed by `session_id`); `core.dialog.reset(session_id)` drops one.
+  - **Slots:** `franchise`, `costs` (bill amount), `franchise_used`, `selbstbehalt_used`, `person` (`adult` | `child`), `language`; `null` = unknown.
+    Required for a calculation: `costs`, then `franchise`. Defaults: `franchise_used` 0, `selbstbehalt_used` 0, `person` adult (stated in the read-back).
+  - **Flow:** intent guard first (personal data, handover, recommendation -> `pipeline.run`, slots untouched) ->
+    cost question: numbers extracted by code, ONE question per turn for a missing slot (`status: clarify`) ->
+    read-back once ("Ich habe verstanden: … – stimmt das?", `needs_confirmation: true`) ->
+    "ja" or a corrected number ("nein, 300") -> calculator -> `answered` with the calculator explanation as citation.
+    Any other turn -> `pipeline.run` unchanged; slots are kept.
+  - **CLI:** `python -m app.demo --chat`
 
 ---
 
@@ -45,7 +56,7 @@ What the pipeline returns for every request (core -> frontend / eval / audit log
   - `abstained`: sources did not contain the answer; nothing is claimed.
   - `needs_review`: model answered, but at least one citation failed the verifier. Show it only flagged, for a human to check.
   - `clarify`: information is missing (e.g. the Franchise); `answer` holds ONE short question back. (CSS, 04.12.)
-  - `refused`: personal data in the question; fixed reply, no model call, question redacted in the audit log. (CSS, 04.12.)
+  - `refused`: personal data in the question; fixed reply, no model call; the question is never logged (section 5). (CSS, 04.12.)
   - `handover`: the caller wants a person (or complaint, cancellation, emergency); fixed reply to the customer center. (CSS, 04.12.)
   - `error`: no valid answer (backend down, invalid JSON after one retry, step limit). `answer` holds the reason.
 - **Frontend rule:** only `answered` may be shown as a confirmed answer.
@@ -77,3 +88,24 @@ How the model calls tools in `tools/` (via `core/model.py`, `tools=` argument).
 - **Error handling:** tools never raise; errors go back to the model as `ok: false` so it can retry or abstain. At most 4 tool steps per request.
 - **Example:** `execute("search_knowledge", {"query": "Franchise vol", "k": 2})`
 - **Calculator (CSS, 04.12.):** `calculate_cost_share(costs, franchise, franchise_used=0, selbstbehalt_used=0, person="adult"|"child")` returns parts, totals and an `explanation` with an `id` (`calc#…`). The explanation is citable like a chunk; the verifier checks every CHF amount in an answer against the cited sources.
+
+---
+
+## 5. Audit log
+
+What is kept after a request (`AUDIT_LOG`, default `logs/audit.jsonl`, gitignored; `off` disables it).
+
+- **Owner:** Tim
+- **Rule (Tech-Bauplan):** no audio and no transcript are stored. The log keeps metadata only. (T3, 04.12.)
+- **One JSON line per result** (`pipeline.run` and every `dialog.turn`):
+
+```json
+{"ts": "2026-12-04T18:00:00+00:00", "run_id": "…", "intent": "calculate", "status": "answered", "language": "de",
+ "sources": ["calc", "kvg_kostenbeteiligung_de.md#2"], "verification": {"passed": true, "failures": 0},
+ "steps": [{"tool": "calculate_cost_share", "ok": true}], "backend": "mock", "model": "…", "latency_ms": 12}
+```
+
+- **Never logged:** the question, the answer text, quotes, tool arguments, verifier failure texts, dialog slots, `session_id`.
+  Calculator source ids (`calc#<amounts>`) are logged as `calc`. A model format error is logged as `{"format_error": true}`.
+- **Built by:** `core.pipeline.audit_record(output, source_ids)`.
+

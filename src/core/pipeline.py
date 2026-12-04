@@ -12,7 +12,9 @@
 - Two tool modes (LLM_TOOL_MODE): `native` uses OpenAI-style tool calling,
   `json` uses a JSON action protocol for endpoints without tool calling.
 - Every run is appended to an audit log (AUDIT_LOG, default logs/audit.jsonl)
-  so a decision can be traced afterwards.
+  so a decision can be traced afterwards. The log keeps metadata only (status,
+  intent, source ids, verification, tool names): no question, no answer text,
+  no tool arguments ("kein Audio und kein Transkript speichern").
 """
 
 from __future__ import annotations
@@ -76,6 +78,40 @@ def _audit(record: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def _log_source_id(source_id: str) -> str:
+    # Calculator ids encode the user's amounts (calc#1000-300-0-0): keep only the kind.
+    return "calc" if source_id.startswith("calc#") else source_id
+
+
+def audit_record(output: dict[str, Any], source_ids: Any = ()) -> dict[str, Any]:
+    """Build the audit log entry for one result: metadata only, no wording.
+
+    Never contains the question, the answer text, quotes, tool arguments or
+    dialog slots, see docs/schnittstellen.md, section 5.
+    """
+    meta = output.get("meta", {})
+    verification = output.get("verification", {})
+    return {
+        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "run_id": meta.get("run_id"),
+        "intent": output.get("intent"),
+        "status": output.get("status"),
+        "language": output.get("language"),
+        "sources": sorted({_log_source_id(str(s)) for s in source_ids}),
+        "verification": {
+            "passed": verification.get("passed"),
+            "failures": len(verification.get("failures", [])),
+        },
+        "steps": [
+            {"tool": step["tool"], "ok": step.get("ok")} if "tool" in step else {"format_error": True}
+            for step in meta.get("steps", [])
+        ],
+        "backend": meta.get("backend"),
+        "model": meta.get("model"),
+        "latency_ms": meta.get("latency_ms"),
+    }
 
 
 def _is_tool_action(data: dict[str, Any]) -> bool:
@@ -188,12 +224,7 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
             "latency_ms": round((time.perf_counter() - started) * 1000),
         },
     }
-    _audit({
-        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "question": question,
-        "sources": sorted(sources),
-        **output,
-    })
+    _audit(audit_record(output, sources))
     return output
 
 
@@ -213,8 +244,7 @@ def _fixed(question: str, intent: str, language: str, run_id: str, started: floa
             "latency_ms": round((time.perf_counter() - started) * 1000),
         },
     }
-    logged_question = "[redacted: personal data]" if intent == "pii_refusal" else question
-    _audit({"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), "question": logged_question, "sources": [], **output})
+    _audit(audit_record(output))
     return output
 
 
