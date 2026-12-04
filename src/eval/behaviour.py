@@ -234,6 +234,8 @@ def main() -> int:
     cases = ([c.strip().upper() if args.set == "holdout" else c.strip().zfill(2) for c in args.cases.split(",")]
              if args.cases else list(specs))
     systems = [s.strip() for s in args.systems.split(",")]
+    if "claude" in systems and not args.rescore:  # keep the Pythia runs: the benchmark gets its own file
+        runs_out = runs_out.with_name(runs_out.stem + "_frontier.jsonl")
     rows: list[dict[str, Any]] = []
     if args.rescore:
         rows = [json.loads(line) for line in runs_out.read_text(encoding="utf-8").splitlines()]
