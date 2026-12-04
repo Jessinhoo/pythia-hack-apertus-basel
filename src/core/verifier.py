@@ -28,15 +28,19 @@ def _normalise(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
+# "1'200", "1’200" and the French "1 000" (space, no-break or narrow no-break space).
+_AMOUNT_NUM = r"(\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?|\d[\d'’]*(?:[.,]\d{1,2})?)"
 _AMOUNT = re.compile(
-    r"(?:CHF|Fr\.)\s*(\d[\d'’]*(?:[.,]\d{1,2})?)|(\d[\d'’]*(?:[.,]\d{1,2})?)\s*(?:CHF|Franken|francs|franchi|Fr\.)",
+    r"(?:CHF|Fr\.)\s*" + _AMOUNT_NUM + r"|" + _AMOUNT_NUM + r"\s*(?:CHF|Franken|francs|franchi|Fr\.)",
     re.I,
 )
 _NUMBER = re.compile(r"\d[\d'’]*(?:[.,]\d{1,2})?")
 
 
 def _num(text: str) -> float:
-    return float(text.replace("'", "").replace("’", "").replace(",", "."))
+    for sep in ("'", "’", " ", "\u00a0", "\u202f"):
+        text = text.replace(sep, "")
+    return float(text.replace(",", "."))
 
 
 def amounts(text: str) -> set[float]:

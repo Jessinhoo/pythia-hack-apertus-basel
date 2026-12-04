@@ -178,7 +178,8 @@ def main() -> int:
     parser.add_argument("--cases", default=",".join(CASES))
     parser.add_argument("--systems", default="pythia,baseline")
     parser.add_argument("--rescore", action="store_true",
-                        help="re-apply the checks to eval/behaviour_runs.jsonl without calling the model")
+                        help="re-apply the checks to eval/behaviour_runs.jsonl without calling the model "
+                             "(appends rows marked 'rescored'; delete the run's old rows by hand)")
     args = parser.parse_args()
 
     questions = _questions(args.input)
@@ -240,16 +241,15 @@ def main() -> int:
             ("score", "behaviour", "amount", "no_invented", "source", "language")) +
             f" {summary['consistency']:>7} {summary['avg_seconds']:>6}")
 
-    if args.rescore:  # same answers, new checks: print only, the csv keeps one row set per real run
-        print(f"\n{len(rows)} answers rescored -> {RUNS_OUT.name} (results.csv unchanged)")
-        return 0
     date, commit, llm = datetime.now().strftime("%Y-%m-%d %H:%M"), _commit(), model.model_name()
+    note = "eval.behaviour; rule-based checks, see eval/behaviour_runs.jsonl"
+    if args.rescore:  # same answers, current checks: remove the run's old rows from results.csv first
+        note += "; rescored with the checks of this commit"
     with RESULTS.open("a", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle)
         for system, summary in summary_rows:
             for metric, value in summary.items():
-                writer.writerow([date, commit, llm, f"css10-{args.input}-x{args.runs}", f"{system}.{metric}", value,
-                                 "eval.behaviour; rule-based checks, see eval/behaviour_runs.jsonl"])
+                writer.writerow([date, commit, llm, f"css10-{args.input}-x{args.runs}", f"{system}.{metric}", value, note])
     print(f"\n{len(rows)} answers -> {RUNS_OUT.name}; summary appended to {RESULTS.name}")
     return 0
 

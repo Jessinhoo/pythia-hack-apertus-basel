@@ -309,5 +309,13 @@ class DirectCalculationTest(unittest.TestCase):
         self.assertIn("1580", result["answer"].replace("'", ""))
 
 
+class FrenchAmountTest(unittest.TestCase):
+    def test_space_as_thousands_separator(self):
+        from core.verifier import amounts
+        self.assertEqual(amounts("la franchise est de 1 000 CHF"), {1000.0})
+        self.assertEqual(amounts("CHF 2\u202f500 et 1\u00a0500 francs"), {2500.0, 1500.0})
+        self.assertEqual(amounts("CHF 1'200 und 370 Franken"), {1200.0, 370.0})
+
+
 if __name__ == "__main__":
     unittest.main()
