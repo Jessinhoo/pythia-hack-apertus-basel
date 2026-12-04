@@ -92,5 +92,28 @@ class PipelineHandoverTest(unittest.TestCase):
         self.assertIn("handover", second)
 
 
+class OffTopicTest(unittest.TestCase):
+    def test_questions_outside_the_topic(self):
+        for question in ("wie wird das wetter morgen?", "Quel temps fera-t-il demain ?",
+                         "Chi ha vinto la partita ieri sera?", "Erzähl mir einen Witz"):
+            self.assertEqual(intents.classify(question), "off_topic", question)
+
+    def test_css_cases_are_on_topic(self):
+        for case, question in _questions("gold").items():
+            self.assertNotEqual(intents.classify(question), "off_topic", case)
+
+    def test_pipeline_says_it_is_not_its_topic(self):
+        out = pipeline.run("wie wird das wetter morgen?")
+        self.assertEqual((out["status"], out["intent"]), ("abstained", "off_topic"))
+        self.assertEqual(out["meta"]["model"], "none (rule)")
+        self.assertIn("Franchise", out["answer"])
+        self.assertIsNone(out["handover"])
+
+    def test_confirmation_in_a_dialog_is_not_off_topic(self):
+        dialog.turn("t5-offtopic", "Meine Franchise ist 300 und die Rechnung 1000 Franken, was zahle ich?")
+        out = dialog.turn("t5-offtopic", "Ja, genau.")
+        self.assertNotEqual(out["intent"], "off_topic")
+
+
 if __name__ == "__main__":
     unittest.main()

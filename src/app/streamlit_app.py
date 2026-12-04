@@ -154,6 +154,13 @@ def answer_html(result: dict[str, Any]) -> str:
     tag = MOCK_TAG if meta.get("backend") == "mock" else f"{LIVE_TAG} · {seconds}"
     if result["status"] == "answered":
         tag += f" · {VERIFIED}"
+    elif result["status"] == "abstained" and result.get("intent") == "off_topic":
+        return (  # outside the topic: the fixed reply, not "no source found"
+            '<article class="py-card app-answer">'
+            f'<span class="py-tag">{esc(tag)}</span>'
+            f'<p class="app-answer__text">{esc(result["answer"])}</p>'
+            "</article>"
+        )
     elif result["status"] == "abstained":
         tag += f" · {ABSTAIN_TAG}"
         return (

@@ -234,6 +234,9 @@ def turn(session_id: str | None, text: str, *, small: bool = False) -> dict[str,
     # Guards first: these turns never touch the slots. "Combien dois-je payer ?" asks for an
     # amount, not for advice, but the rule list on main tags "dois-je" as a recommendation.
     recommendation = intent == "no_recommendation" and not is_cost_question(text)
+    if intent == "off_topic" and (session.calculating or session.noticed):
+        # Mid-dialog, "ja" or "und bei Kindern?" carry no topic word but belong to the conversation.
+        intent = "answer"
     if intent in intents.FIXED_REPLIES or recommendation:
         return _with_session(pipeline.run(text, small=small), session)
 
