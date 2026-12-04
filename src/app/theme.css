@@ -1,6 +1,6 @@
-/* Maps the Pythia design tokens (tokens.css) onto Streamlit's widgets.
-   Colors, fonts, spacing, radius, borders and the focus ring come from the
-   --py-* variables only. No hex/rgb values in this file.
+/* Maps the design tokens (tokens.css, css.ch look) onto Streamlit's widgets.
+   Colors, fonts, spacing, radius, shadow and the focus ring come from the
+   --py-* variables only. No hex values in this file.
 
    Streamlit's widget markup is not a stable API. These selectors use the
    data-testid attributes of the pinned Streamlit version (see requirements.txt).
@@ -9,13 +9,13 @@
 /* --- Page ------------------------------------------------------------------ */
 .stApp {
   background: var(--py-white);
-  color: var(--py-navy-900);
+  color: var(--py-blue-900);
   font-family: var(--py-font-sans);
   font-size: var(--py-text-base);
+  font-weight: var(--py-weight-light);
 }
-.stApp :is(p, li, label, strong, h1, h2, h3, textarea, button) {
-  font-family: var(--py-font-sans);
-}
+.stApp :is(p, li, label, strong, h1, h2, h3, textarea, button, q) { font-family: var(--py-font-sans); }
+.stApp strong { font-weight: var(--py-weight-regular); }
 .stApp [data-testid="stHeader"],
 .stApp [data-testid="stToolbar"],
 .stApp [data-testid="stDecoration"] { display: none; }
@@ -23,9 +23,8 @@
 .stApp [data-testid="stAppViewContainer"],
 .stApp [data-testid="stMain"] { overflow-x: clip; }
 
-/* Content column; the footer band is pushed to the bottom of the viewport. */
 .stApp [data-testid="stMainBlockContainer"] {
-  max-width: 56rem;
+  max-width: 52rem;
   min-height: 100vh;
   padding: 0 var(--py-space-4);
   display: flex;
@@ -37,175 +36,219 @@
 }
 .stApp [data-testid="stElementContainer"]:has(.app-band--footer) { margin-top: auto; }
 
-/* --- Header and footer bands (full-bleed, content stays in the column) ------- */
+/* --- Header: brand gradient, light large title (css.ch hero style) ----------- */
 .app-band {
   margin-inline: calc(50% - 50vw);
   padding-inline: calc(50vw - 50%);
 }
 .app-band--header {
-  background: var(--py-navy-900);
-  padding-block: var(--py-space-6) var(--py-space-4);
+  background: var(--py-gradient);
+  color: var(--py-white);
+  padding-block: var(--py-space-6) var(--py-space-6);
+  border-bottom-right-radius: var(--py-space-8); /* the rounded corner of css.ch teasers */
 }
-.app-band--header .py-eyebrow { color: var(--py-yellow-500); margin: 0 0 var(--py-space-1); }
+.app-band--header .py-eyebrow {
+  margin: 0 0 var(--py-space-2);
+  color: var(--py-white);
+  font-size: var(--py-text-sm);
+  font-weight: var(--py-weight-regular);
+  letter-spacing: var(--py-eyebrow-tracking);
+}
 .stApp .app-wordmark {
   margin: 0;
   padding: 0;
   color: var(--py-white);
-  font-size: var(--py-h3);
-  font-weight: var(--py-weight-black);
-  letter-spacing: var(--py-wordmark-tracking);
-  text-transform: uppercase;
-  line-height: 1.1;
+  font-size: var(--py-h1);
+  font-weight: var(--py-weight-light);
+  line-height: 1.2;
+}
+.stApp .app-lead {
+  margin: var(--py-space-2) 0 0;
+  max-width: 36rem;
+  color: var(--py-white);
+  font-size: var(--py-text-lead);
+  font-weight: var(--py-weight-light);
+  line-height: 1.4;
 }
 .app-band--footer {
-  background: var(--py-navy-700);
+  background: var(--py-blue-900);
   color: var(--py-white);
   padding-block: var(--py-space-3);
   font-size: var(--py-text-sm);
-  font-weight: var(--py-weight-bold);
+  font-weight: var(--py-weight-light);
 }
 .stApp .app-band--footer p { margin: 0; color: inherit; font: inherit; }
 
-/* --- Form card ---------------------------------------------------------------- */
+/* --- Form card --------------------------------------------------------------- */
 .stApp [data-testid="stForm"] {
+  margin-top: calc(-1 * var(--py-space-6)); /* overlaps the header like the css.ch calculator */
   background: var(--py-white);
-  border: var(--py-border);
-  border-radius: var(--py-radius);
+  border: none;
+  border-radius: var(--py-radius-card);
   box-shadow: var(--py-shadow);
-  padding: var(--py-space-3);
+  padding: var(--py-space-4);
 }
 .stApp [data-testid="stWidgetLabel"] p {
-  color: var(--py-navy-900);
-  font-size: var(--py-text-sm);
-  font-weight: var(--py-weight-bold);
+  color: var(--py-blue-900);
+  font-size: var(--py-text-lead);
+  font-weight: var(--py-weight-regular);
 }
 
-/* Input: 2 px gray-600 border (guide), ring on the wrapper while focused. */
 .stApp [data-testid="stTextAreaRootElement"] {
   background: var(--py-white);
-  border: 2px solid var(--py-gray-600);
-  border-radius: var(--py-radius);
+  border: 1px solid var(--py-gray-200);
+  border-radius: var(--py-radius-input);
   box-shadow: none;
 }
 .stApp [data-testid="stTextAreaRootElement"]:focus-within {
-  border-color: var(--py-gray-600);
+  border-color: var(--py-blue-900);
   box-shadow: var(--py-focus-ring);
 }
 .stApp [data-testid="stTextArea"] textarea {
   background: var(--py-white);
-  color: var(--py-navy-900);
+  color: var(--py-blue-900);
   font-size: var(--py-text-base);
-  border-radius: var(--py-radius);
+  font-weight: var(--py-weight-light);
+  border-radius: var(--py-radius-input);
 }
+.stApp [data-testid="stTextArea"] textarea::placeholder { color: var(--py-blue-text-2); opacity: 1; }
 .stApp [data-testid="stTextArea"] textarea:focus-visible { box-shadow: none; }
 .stApp [data-testid="InputInstructions"],
-.stApp [data-testid="InputInstructions"] * {
-  color: var(--py-gray-600);
-  font-size: var(--py-text-sm);
-}
+.stApp [data-testid="InputInstructions"] * { color: var(--py-blue-text-2); font-size: var(--py-text-sm); }
 
-/* Buttons stay side by side and as wide as their label. */
-.stApp [data-testid="stForm"] [data-testid="stHorizontalBlock"] {
-  gap: var(--py-space-2);
-  flex-wrap: wrap;
-}
-.stApp [data-testid="stForm"] [data-testid="stColumn"] {
-  flex: 0 0 auto;
-  width: auto;
-  min-width: 0;
-}
+.stApp [data-testid="stForm"] [data-testid="stHorizontalBlock"] { gap: var(--py-space-2); flex-wrap: wrap; }
+.stApp [data-testid="stForm"] [data-testid="stColumn"] { flex: 0 0 auto; width: auto; min-width: 0; }
 
-/* --- Buttons: primary navy + yellow text, secondary outline ----------------- */
+/* --- Buttons: pill, small caps (css.ch c-btn) -------------------------------- */
 .stApp [data-testid^="stBaseButton-"] {
-  min-height: 2.75rem;
-  padding: var(--py-space-1) var(--py-space-3);
-  border-width: 2px;
-  border-style: solid;
-  border-radius: var(--py-radius);
+  min-height: 3rem;
+  padding: 0 var(--py-space-4);
+  border: 1px solid var(--py-blue-900);
+  border-radius: var(--py-radius-pill);
   box-shadow: none;
-  font-size: var(--py-text-sm);
+  font-size: var(--py-eyebrow-size);
   font-weight: var(--py-weight-bold);
+  letter-spacing: var(--py-eyebrow-tracking);
+  text-transform: uppercase;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
-.stApp [data-testid^="stBaseButton-"] * { color: inherit; font: inherit; }
+.stApp [data-testid^="stBaseButton-"] * { color: inherit; font: inherit; letter-spacing: inherit; }
 
 .stApp [data-testid^="stBaseButton-primary"],
 .stApp [data-testid^="stBaseButton-primary"]:focus {
-  background: var(--py-navy-900);
-  color: var(--py-yellow-500);
-  border-color: var(--py-navy-900);
+  background: var(--py-blue-900);
+  color: var(--py-white);
 }
 .stApp [data-testid^="stBaseButton-primary"]:hover,
 .stApp [data-testid^="stBaseButton-primary"]:active {
-  background: var(--py-navy-700);
-  color: var(--py-yellow-500);
-  border-color: var(--py-navy-700);
+  background: var(--py-blue-700);
+  border-color: var(--py-blue-700);
+  color: var(--py-white);
 }
 .stApp [data-testid^="stBaseButton-secondary"],
 .stApp [data-testid^="stBaseButton-secondary"]:focus {
-  background: transparent;
-  color: var(--py-navy-900);
-  border-color: var(--py-navy-900);
+  background: var(--py-white);
+  color: var(--py-blue-900);
 }
 .stApp [data-testid^="stBaseButton-secondary"]:hover,
 .stApp [data-testid^="stBaseButton-secondary"]:active {
-  background: var(--py-gray-100);
-  color: var(--py-navy-900);
-  border-color: var(--py-navy-900);
+  background: var(--py-sand-200);
+  color: var(--py-blue-900);
+  border-color: var(--py-blue-900);
 }
 
-/* Focus ring from the tokens on every interactive element (never removed). */
 .stApp :is([data-testid^="stBaseButton-"], [data-testid="stSkipToContent"], a):focus-visible {
   outline: none;
   box-shadow: var(--py-focus-ring);
 }
 .stApp [data-testid^="stBaseButton-"]:focus:not(:focus-visible) { box-shadow: none; }
 
-/* --- Result states ----------------------------------------------------------- */
-.app-answer { display: grid; gap: var(--py-space-2); justify-items: start; }
+/* --- Answer card --------------------------------------------------------------- */
+.py-card {
+  background: var(--py-white);
+  border-radius: var(--py-radius-card);
+  box-shadow: var(--py-shadow);
+  padding: var(--py-space-4);
+}
+.app-answer { display: grid; gap: var(--py-space-3); justify-items: start; }
 .app-answer .py-sources { justify-self: stretch; }
-.stApp .app-answer__text { margin: 0; white-space: pre-wrap; font-size: var(--py-text-base); line-height: 1.5; }
+.stApp .app-answer__text {
+  margin: 0;
+  white-space: pre-wrap;
+  color: var(--py-blue-900);
+  font-size: var(--py-text-lead);
+  font-weight: var(--py-weight-light);
+  line-height: var(--py-line);
+}
 
-.stApp .py-sources { font-size: var(--py-text-sm); line-height: 1.5; }
+.py-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--py-space-1);
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--py-radius-pill);
+  background: var(--py-sand-100);
+  color: var(--py-blue-900);
+  font: var(--py-weight-regular) var(--py-eyebrow-size)/1.4 var(--py-font-sans);
+  letter-spacing: var(--py-eyebrow-tracking);
+  text-transform: uppercase;
+}
+.py-tag--ok::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--py-success);
+}
+
+/* Sources: quiet sand surface, like css.ch info boxes. */
+.py-sources {
+  background: var(--py-sand-100);
+  border-radius: var(--py-radius-card);
+  padding: var(--py-space-3);
+  color: var(--py-blue-text-2);
+  font-size: var(--py-text-sm);
+  line-height: var(--py-line);
+}
 .stApp .py-sources h2 {
   margin: 0 0 var(--py-space-1);
   padding: 0;
-  color: var(--py-navy-900);
-  font-size: var(--py-eyebrow-size);
+  color: var(--py-blue-900);
+  font-size: var(--py-text-sm);
   font-weight: var(--py-weight-bold);
-  letter-spacing: var(--py-eyebrow-tracking);
   line-height: 1.6;
-  text-transform: uppercase;
 }
 .stApp .py-sources ul,
 .stApp .py-sources ol { margin: 0; padding-left: var(--py-space-3); }
-.stApp .py-sources p { margin: 0; font-size: inherit; }
-.stApp .py-sources li + li { margin-top: var(--py-space-1); }
-.stApp .py-sources .app-quote { font-style: italic; quotes: "«" "»"; }
+.stApp .py-sources p { margin: 0; font-size: inherit; color: inherit; }
+.stApp .py-sources li + li { margin-top: var(--py-space-2); }
+.stApp .py-sources strong { color: var(--py-blue-900); }
+.stApp .py-sources .app-quote { quotes: "«" "»"; }
 
 /* needs_review: warning surface + label + icon (state colors never alone). */
 .app-review {
   justify-self: stretch;
-  padding: var(--py-space-2);
+  padding: var(--py-space-2) var(--py-space-3);
   background: var(--py-warning-surface);
-  color: var(--py-navy-900);
-  border: 2px solid var(--py-warning);
-  border-radius: var(--py-radius);
+  color: var(--py-blue-900);
+  border-left: 4px solid var(--py-warning);
+  border-radius: var(--py-radius-input);
 }
 .app-review__head { display: flex; align-items: center; gap: var(--py-space-1); margin-bottom: var(--py-space-1); }
 .app-review__head .app-error__icon { color: var(--py-warning); }
 .stApp .app-review p { margin: 0; color: inherit; font-size: var(--py-text-sm); }
-.stApp .py-sources strong { color: var(--py-navy-900); }
 
-/* Loading: text label plus navy progress bar, never a spinner alone. */
+/* Loading: text label plus progress bar, never a spinner alone. */
 .stApp .app-loading p { margin: 0 0 var(--py-space-2); font-size: var(--py-text-base); }
-.app-progress { position: relative; height: 0.5rem; overflow: hidden; background: var(--py-gray-200); }
+.app-progress { position: relative; height: 0.25rem; overflow: hidden; border-radius: var(--py-radius-pill); background: var(--py-sand-200); }
 .app-progress__bar {
   position: absolute;
   top: 0;
   bottom: 0;
   left: -40%;
   width: 40%;
-  background: var(--py-navy-900);
+  border-radius: inherit;
+  background: var(--py-gradient);
   animation: app-slide 1.4s ease-in-out infinite;
 }
 @keyframes app-slide { to { left: 100%; } }
@@ -218,17 +261,15 @@
   padding: var(--py-space-3);
   background: var(--py-error-surface);
   color: var(--py-error);
-  border: 2px solid var(--py-error);
-  border-radius: var(--py-radius);
-  box-shadow: var(--py-shadow);
+  border-left: 4px solid var(--py-error);
+  border-radius: var(--py-radius-input);
 }
 .app-error__head { display: flex; align-items: center; gap: var(--py-space-1); margin-bottom: var(--py-space-1); }
 .app-error__head strong { color: inherit; font-size: var(--py-text-base); }
-/* Warning triangle (Material "warning") as a mask, so it takes the text color. */
 .app-error__icon {
   flex: none;
-  width: 1.5rem;
-  height: 1.5rem;
+  width: 1.25rem;
+  height: 1.25rem;
   background: currentColor;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z'/%3E%3C/svg%3E") center / contain no-repeat;
@@ -236,10 +277,12 @@
 .stApp .app-error p { margin: 0 0 var(--py-space-1); color: inherit; font-size: var(--py-text-base); }
 .stApp .app-error p:last-child { margin-bottom: 0; }
 
-.py-tag { margin-bottom: var(--py-space-1); }
+@media (max-width: 640px) {
+  .stApp [data-testid="stMainBlockContainer"] { padding: 0 var(--py-space-2); }
+  .app-band--header { border-bottom-right-radius: var(--py-space-4); }
+  .stApp [data-testid="stForm"] { padding: var(--py-space-3); }
+}
 
-/* Streamlit draws the focus ring as box-shadow (tokens.css); box-shadows
-   vanish in forced-colors mode, so keep a real outline there. */
 @media (forced-colors: active) {
   :focus-visible,
   .stApp [data-testid="stTextAreaRootElement"]:focus-within { outline: 2px solid CanvasText; outline-offset: 2px; }

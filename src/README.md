@@ -14,7 +14,7 @@ Setup phase. **The case will be announced on 04.12.** Ready as a case-independen
 
 - agent core (HA07): fixed pipeline on Apertus, tool calling, standard JSON output and a code verifier; runs without any key (mock backend),
 - knowledge base (HA08): multilingual vector search with page/section sources,
-- Streamlit frontend (HA09) with the Pythia design tokens.
+- Streamlit frontend (HA09), styled after the public css.ch website (tokens in app/tokens.css, prototype, no CSS logo).
 
 ## Quick start
 

@@ -1,8 +1,9 @@
 """Streamlit demo frontend (HA09), styled with the shared Pythia design tokens.
 
-Start with `./scripts/run_demo.sh`. Branding rules: tab "Branding" of the
-project sheet. Colors, fonts, spacing, radius and the focus ring come from
-`tokens.css` only; `theme.css` maps them onto Streamlit's widgets.
+Start with `./scripts/run_demo.sh`. Look: styled after the public css.ch website
+(values and sources in `tokens.css`), no CSS logo, marked as a prototype.
+Colors, fonts, spacing, radius and the focus ring come from `tokens.css` only;
+`theme.css` maps them onto Streamlit's widgets.
 """
 
 from __future__ import annotations
@@ -23,30 +24,32 @@ APP_DIR = Path(__file__).parent
 log = logging.getLogger(__name__)
 
 # --- UI strings (all in one place) -------------------------------------------
-TITLE = "PYTHIA"
-EYEBROW = "Built on Apertus"
-LABEL_QUESTION = "Deine Frage"
+TITLE = "Pythia"
+EYEBROW = "Prototyp für die CSS · Built on Apertus"
+LEAD = "Fragen zu Franchise, Selbstbehalt und Spitalbeitrag. Mit Rechnung und Quelle."
+LABEL_QUESTION = "Ihre Frage"
+PLACEHOLDER = "z. B. Ich habe eine Rechnung über 1000 Franken und eine Franchise von 300. Was zahle ich?"
 BTN_ASK = "Fragen"
 BTN_CLEAR = "Leeren"
 LOADING = "Apertus antwortet"
 ERROR_LABEL = "Fehler"
 ERROR_TEXT = "Die Antwort konnte nicht erstellt werden."
-ERROR_HINT = "Prüfe die Verbindung und stelle die Frage noch einmal."
+ERROR_HINT = "Bitte prüfen Sie die Verbindung und stellen Sie die Frage noch einmal."
 SOURCES = "Quellen"
 NO_SOURCES = "Keine Quelle für diese Antwort."
 ABSTAIN_TAG = "Keine Quelle"
 ABSTAIN_TEXT = "Dazu finde ich in den hinterlegten Dokumenten keine Quelle."
 ABSTAIN_HINT = (
     "Pythia beantwortet nur, was sich mit diesen Dokumenten belegen lässt. "
-    "Formuliere die Frage anders oder frag zu einem dieser Themen."
+    "Bitte formulieren Sie die Frage anders oder fragen Sie zu einem dieser Themen."
 )
 SEARCHED = "Durchsucht"
 MOCK_TAG = "Mock"
 LIVE_TAG = "Apertus"
 VERIFIED = "Zitate geprüft"
 REVIEW_LABEL = "Nicht bestätigt"
-REVIEW_TEXT = "Mindestens ein Zitat steht so nicht in den Quellen. Bitte die Antwort selbst prüfen."
-FOOTER = "Team Pythia · Built on Apertus · Studentisches Projekt"
+REVIEW_TEXT = "Mindestens ein Zitat steht so nicht in den Quellen. Bitte prüfen Sie die Antwort."
+FOOTER = "Team Pythia · Hack Apertus Basel 2026 · Prototyp, kein offizielles Angebot der CSS"
 
 # The error icon is drawn in theme.css (.app-error__icon): st.html strips inline SVG.
 ERROR_ICON = '<span class="app-error__icon" aria-hidden="true"></span>'
@@ -71,6 +74,7 @@ def header() -> None:
         '<header class="app-band app-band--header">'
         f'<p class="py-eyebrow">{esc(EYEBROW)}</p>'
         f'<h1 class="py-h1 app-wordmark">{esc(TITLE)}</h1>'
+        f'<p class="app-lead">{esc(LEAD)}</p>'
         "</header>"
     )
 
@@ -158,6 +162,7 @@ def answer_html(result: dict[str, Any]) -> str:
             f"{abstained_html(searched_titles())}"
             "</article>"
         )
+    tag_class = "py-tag py-tag--ok" if result["status"] == "answered" else "py-tag"
     review = ""
     if result["status"] == "needs_review":
         review = (
@@ -168,7 +173,7 @@ def answer_html(result: dict[str, Any]) -> str:
         )
     return (
         '<article class="py-card app-answer">'
-        f'<span class="py-tag">{esc(tag)}</span>'
+        f'<span class="{tag_class}">{esc(tag)}</span>'
         f"{review}"
         f'<p class="app-answer__text">{esc(result["answer"])}</p>'
         f"{sources_html(result.get('citations', []))}"
@@ -208,7 +213,7 @@ def main() -> None:
     header()
 
     with st.form("ask_form", border=True):
-        question = st.text_area(LABEL_QUESTION, key="question", height=120)
+        question = st.text_area(LABEL_QUESTION, key="question", height=120, placeholder=PLACEHOLDER)
         col_ask, col_clear, _ = st.columns([1, 1, 4])
         asked = col_ask.form_submit_button(BTN_ASK, type="primary")
         col_clear.form_submit_button(BTN_CLEAR, type="secondary", on_click=_clear)
