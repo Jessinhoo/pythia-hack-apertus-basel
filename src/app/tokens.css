@@ -4,8 +4,11 @@
    text and primary #00327D, secondary text #4D70A4, brand gradient #00327D -> #0078BB -> #00A4E0,
    sand surfaces #F7F7F4 / #F2F2ED, lines #D6D6D6, pill buttons (radius 32px, 12px caps),
    cards radius 8px with a layered soft shadow, inputs radius 2px, font MuseoSans 300/500/700.
-   MuseoSans is a licensed font and is not bundled: it is used if installed, otherwise
-   Helvetica/Arial (the same fallback css.ch declares). Not an official CSS asset, no CSS logo. */
+   MuseoSans is a licensed font and is not bundled: it is used if installed, otherwise Mulish
+   (open font, Google Fonts, closest free match in shape and weights), then Helvetica/Arial.
+   Not an official CSS asset, no CSS logo. */
+
+@import url("https://fonts.googleapis.com/css2?family=Mulish:wght@300;500;700&display=swap");
 
 :root {
   /* Colors */
@@ -28,7 +31,7 @@
   --py-success: #2E7D32;     --py-success-surface: #EBF6EC;
 
   /* Typography */
-  --py-font-sans: "MuseoSans", "Museo Sans", helvetica, arial, sans-serif;
+  --py-font-sans: "MuseoSans", "Museo Sans", "Mulish", helvetica, arial, sans-serif;
   --py-weight-light: 300;
   --py-weight-regular: 500;
   --py-weight-bold: 700;

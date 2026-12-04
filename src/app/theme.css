@@ -79,42 +79,66 @@
 }
 .stApp .app-band--footer p { margin: 0; color: inherit; font: inherit; }
 
-/* --- Form card --------------------------------------------------------------- */
+/* --- Question card (css.ch premium calculator: white card, soft shadow, quiet field) */
 .stApp [data-testid="stForm"] {
-  margin-top: calc(-1 * var(--py-space-6)); /* overlaps the header like the css.ch calculator */
+  position: relative;
+  z-index: 2;                                  /* above the header band it overlaps */
+  margin-top: calc(-1 * var(--py-space-6));
   background: var(--py-white);
   border: none;
   border-radius: var(--py-radius-card);
   box-shadow: var(--py-shadow);
   padding: var(--py-space-4);
 }
+.stApp [data-testid="stForm"] [data-testid="stVerticalBlock"] { gap: var(--py-space-3); }
 .stApp [data-testid="stWidgetLabel"] p {
+  margin-bottom: var(--py-space-1);
   color: var(--py-blue-900);
-  font-size: var(--py-text-lead);
-  font-weight: var(--py-weight-regular);
+  font-size: 1.75rem;
+  font-weight: var(--py-weight-light);
+  line-height: 1.3;
 }
 
+/* Streamlit sizes the form block to 100% of a height it measured before this theme
+   (label and padding changed), so the field and the buttons were clipped (seen 04.12.).
+   Let the form, its block and the text area's container grow with their content. */
+.stApp [data-testid="stForm"] { height: auto !important; }
+.stApp [data-testid="stForm"] > [data-testid="stVerticalBlock"] { height: auto !important; flex: none !important; }
+.stApp [data-testid="stElementContainer"]:has(> [data-testid="stTextArea"]) {
+  height: auto !important;
+  overflow: visible !important;
+}
+
+/* Field: sand surface, no box border, a 2px line at the bottom that turns blue on focus. */
+.stApp [data-testid="stTextArea"] [data-baseweb="textarea"],
 .stApp [data-testid="stTextAreaRootElement"] {
-  background: var(--py-white);
-  border: 1px solid var(--py-gray-200);
+  height: auto;
+  background: var(--py-sand-100);
+  border: none;
+  border-bottom: 2px solid var(--py-gray-200);
   border-radius: var(--py-radius-input);
   box-shadow: none;
+  overflow: visible;
 }
 .stApp [data-testid="stTextAreaRootElement"]:focus-within {
-  border-color: var(--py-blue-900);
-  box-shadow: var(--py-focus-ring);
+  border-bottom-color: var(--py-blue-900);
+  box-shadow: none;
 }
 .stApp [data-testid="stTextArea"] textarea {
-  background: var(--py-white);
+  min-height: 7.5rem;
+  padding: var(--py-space-2);
+  background: transparent;
   color: var(--py-blue-900);
   font-size: var(--py-text-base);
   font-weight: var(--py-weight-light);
-  border-radius: var(--py-radius-input);
+  line-height: var(--py-line);
+  caret-color: var(--py-blue-900);
+  resize: vertical;
 }
 .stApp [data-testid="stTextArea"] textarea::placeholder { color: var(--py-blue-text-2); opacity: 1; }
 .stApp [data-testid="stTextArea"] textarea:focus-visible { box-shadow: none; }
-.stApp [data-testid="InputInstructions"],
-.stApp [data-testid="InputInstructions"] * { color: var(--py-blue-text-2); font-size: var(--py-text-sm); }
+/* Streamlit's English "Press ⌘+Enter to submit form" hint: hidden, the button is labelled. */
+.stApp [data-testid="InputInstructions"] { display: none; }
 
 .stApp [data-testid="stForm"] [data-testid="stHorizontalBlock"] { gap: var(--py-space-2); flex-wrap: wrap; }
 .stApp [data-testid="stForm"] [data-testid="stColumn"] { flex: 0 0 auto; width: auto; min-width: 0; }
@@ -127,7 +151,7 @@
   border-radius: var(--py-radius-pill);
   box-shadow: none;
   font-size: var(--py-eyebrow-size);
-  font-weight: var(--py-weight-bold);
+  font-weight: var(--py-weight-regular);
   letter-spacing: var(--py-eyebrow-tracking);
   text-transform: uppercase;
   transition: background-color 0.15s ease, border-color 0.15s ease;
