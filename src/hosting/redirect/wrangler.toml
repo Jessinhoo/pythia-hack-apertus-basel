@@ -1,0 +1,9 @@
+# Cloudflare Worker for the fixed link (see worker.js and docs/adr/0009-public-url-quick-tunnel.md).
+# Free plan, no own domain: the worker is served on <name>.<account subdomain>.workers.dev.
+name = "pythia-css"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+TARGET = ""   # set on deploy by src/scripts/public_url.sh

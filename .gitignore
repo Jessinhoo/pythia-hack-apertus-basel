@@ -30,3 +30,6 @@ logs/
 .DS_Store
 .idea/
 .vscode/
+
+# Cloudflare wrangler cache (account id, login data)
+.wrangler/
