@@ -110,3 +110,20 @@ cd src
 ../.venv/bin/python -m app.demo ../data/01_basel_frage01.wav   # audio -> transcript -> pipeline
 ../.venv/bin/python -m eval.stt_testset                        # all 10 CSS audios -> eval/stt_results.jsonl
 ```
+
+In the app, "Oder per Sprache fragen" takes a microphone recording (`st.audio_input`, needs HTTPS on a phone)
+or an uploaded file (wav, mp3, m4a, ogg, flac, max. 10 MB). The audio goes to a temporary file that is
+deleted right after decoding (`speech.stt.transcribe_bytes`); the transcript is shown as "Verstanden: ...".
+
+## Hosting (stage 2)
+
+```bash
+./src/scripts/run_demo.sh          # once: venv, requirements, .env, knowledge index
+PORT=8501 ./src/scripts/serve.sh   # then: app with auto-restart, behind the HTTPS tunnel
+```
+
+`serve.sh` restarts the app when it exits or when `/_stcore/health` fails three times in a row
+(checked every 20 s); events go to `src/logs/serve.log`, app output to `src/logs/app.log`.
+Measured 04.12. on a MacBook (CPU Whisper, Apertus 70B on CSCS): one spoken question takes about
+8 s for Whisper plus 4-11 s for the answer; four people at once wait about 31-33 s for Whisper
+(the CPU is shared) and at most 44 s in total. The model API was not the bottleneck.
