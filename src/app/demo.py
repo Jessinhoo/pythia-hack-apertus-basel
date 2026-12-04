@@ -2,6 +2,8 @@
 
     python -m app.demo                      # default question
     python -m app.demo "Wie hoch ist der Selbstbehalt?"
+    python -m app.demo --chat               # multi-turn dialog (core.dialog), empty line ends
+    python -m app.demo ../data/01_basel_frage01.wav   # audio: Whisper first
 
 
 Runs without any key: if no endpoint is configured, the mock backend answers.
