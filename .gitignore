@@ -16,8 +16,9 @@ dist/
 .venv/
 venv/
 
-# Data (raw data never goes into the repo)
+# Data (raw data never goes into the repo; SwissDial is CC BY-NC, see docs/swissdial_testset.md)
 data/raw/
+src/data/raw/
 # Generated knowledge index: contains the document text (python -m knowledge.ingest)
 knowledge/index/
 
