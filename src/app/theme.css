@@ -257,6 +257,13 @@
 .stApp .py-sources strong { color: var(--py-blue-900); }
 .stApp .py-sources .app-quote { quotes: "«" "»"; }
 
+/* "Sie sprechen mit einem KI-Assistenten": small, under every answer (Jack's phone test 04.12.). */
+.stApp .app-ai-notice {
+  margin: var(--py-space-2) 0 0;
+  color: var(--py-blue-text-2);
+  font-size: var(--py-text-sm);
+}
+
 /* needs_review: warning surface + label + icon (state colors never alone). */
 .app-review {
   justify-self: stretch;

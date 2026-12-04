@@ -38,12 +38,16 @@ class StreamlitFlowTest(unittest.TestCase):
         at.run()
         self.assertFalse(at.exception)
         self.assertIsNone(at.session_state["result"])  # nothing computed yet
-        self.assertIn("Ich habe 1000 Franken und 300 Franken verstanden, stimmt das?", self._html(at))
+        self.assertIn("Ich habe verstanden: Rechnung 1&#x27;000 Franken, Franchise 300 Franken. Stimmt das?", self._html(at))
         self.assertIn("Erkannt mit Flix (Schweizerdeutsch) in 6.2 s · Zahlwörter in Ziffern umgewandelt",
                       self._html(at))
         at.button(key="amount_yes").click().run()
         self.assertEqual(at.session_state["result"]["status"], "answered")
         self.assertIn("370", at.session_state["result"]["answer"])
+        page = self._html(at)
+        self.assertIn("<strong>Berechnung</strong>", page)  # not the internal "calc"
+        self.assertNotIn("<strong>calc</strong>", page)
+        self.assertIn("KI-Assistenten", page)
 
     def test_no_asks_for_a_correction(self):
         at = self._app()
@@ -63,7 +67,7 @@ class StreamlitFlowTest(unittest.TestCase):
         at.run()
         self.assertFalse(at.exception)
         self.assertIsNone(at.session_state["result"])
-        self.assertIn("compris 1000 francs et 300 francs, est-ce correct ?", self._html(at))  # ' is escaped
+        self.assertIn("compris : facture 1&#x27;000 francs, franchise 300 francs. Est-ce correct ?", self._html(at))  # ' is escaped
         self.assertEqual(at.button(key="amount_yes").label, "Oui, calculer")
         self.assertEqual(at.button(key="amount_no").label, "Non, corriger")
         at.button(key="amount_no").click().run()
@@ -84,7 +88,7 @@ class StreamlitFlowTest(unittest.TestCase):
         at.text_area(key="question").set_value("Rechnung 1000 Franken, Franchise 300, was zahle ich?")
         at.button(key="ask").click().run()
         self.assertEqual(at.session_state["result"]["status"], "answered")
-        self.assertNotIn("verstanden, stimmt das", self._html(at))
+        self.assertNotIn("Stimmt das?", self._html(at))
 
     def test_evaluation_view(self):
         at = self._app()

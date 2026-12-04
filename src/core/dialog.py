@@ -21,7 +21,7 @@ Rules (deterministic, testable offline):
   just said the value explicitly.
 - Spoken input (`turn(..., spoken=True)`): speech recognition can mishear a
   number, so every franc amount heard is read back once before anything is
-  computed ("Ich habe 300 Franken verstanden, stimmt das?"). "Ja" goes on with
+  computed ("Ich habe verstanden: Franchise 300 Franken. Stimmt das?"). "Ja" goes on with
   the heard text and computes without a second read-back; "nein, 400" replaces
   a single heard amount; "nein" alone asks to repeat the question. Typed input
   is not asked (`amount_question` is the same check for single-turn frontends).
@@ -93,9 +93,10 @@ _COST_TOPIC = re.compile(r"(rechnung|zahlen|bezahlen|kosten|facture|payer|frais|
 
 TEXT = {
     "de": {
-        "heard": "Ich habe {amounts} verstanden, stimmt das?",
+        "heard": "Ich habe verstanden: {amounts}. Stimmt das?",
         "heard_amount": "{v} Franken",
-        "heard_and": " und ",
+        "heard_roles": {"costs": "Rechnung", "franchise": "Franchise", "franchise_used": "bereits bezahlte Franchise",
+                        "selbstbehalt_used": "bereits bezahlter Selbstbehalt"},
         "heard_repeat": "Welcher Betrag stimmt nicht? Bitte sagen Sie die Frage noch einmal mit dem richtigen Betrag.",
         "ask_costs": "Wie hoch ist der Rechnungsbetrag in Franken?",
         "ask_franchise": "Welche Franchise haben Sie gewählt?",
@@ -115,9 +116,10 @@ TEXT = {
         "result": "Sie bezahlen CHF {customer}, die Versicherung CHF {insurer}. {explanation}",
     },
     "fr": {
-        "heard": "J'ai compris {amounts}, est-ce correct ?",
+        "heard": "J'ai compris : {amounts}. Est-ce correct ?",
         "heard_amount": "{v} francs",
-        "heard_and": " et ",
+        "heard_roles": {"costs": "facture", "franchise": "franchise", "franchise_used": "franchise déjà payée",
+                        "selbstbehalt_used": "quote-part déjà payée"},
         "heard_repeat": "Quel montant n'est pas correct ? Veuillez répéter la question avec le bon montant.",
         "ask_costs": "Quel est le montant de la facture en francs ?",
         "ask_franchise": "Quelle franchise avez-vous choisie ?",
@@ -139,9 +141,10 @@ TEXT = {
                   "l'assurance CHF {insurer}.",
     },
     "it": {
-        "heard": "Ho capito {amounts}, è corretto?",
+        "heard": "Ho capito: {amounts}. È corretto?",
         "heard_amount": "{v} franchi",
-        "heard_and": " e ",
+        "heard_roles": {"costs": "fattura", "franchise": "franchigia", "franchise_used": "franchigia già pagata",
+                        "selbstbehalt_used": "aliquota percentuale già pagata"},
         "heard_repeat": "Quale importo non è corretto? Per favore ripeta la domanda con l'importo giusto.",
         "ask_costs": "A quanto ammonta la fattura in franchi?",
         "ask_franchise": "Quale franchigia ha scelto?",
@@ -162,9 +165,10 @@ TEXT = {
                   "{selbstbehalt_part}{hospital_it}), l'assicurazione CHF {insurer}.",
     },
     "en": {
-        "heard": "I understood {amounts}, is that right?",
+        "heard": "I understood: {amounts}. Is that right?",
         "heard_amount": "{v} francs",
-        "heard_and": " and ",
+        "heard_roles": {"costs": "bill", "franchise": "deductible", "franchise_used": "deductible already paid",
+                        "selbstbehalt_used": "10 % share already paid"},
         "heard_repeat": "Which amount is wrong? Please say the question again with the right amount.",
         "ask_costs": "What is the amount of the bill in francs?",
         "ask_franchise": "Which deductible (Franchise) have you chosen?",
@@ -340,8 +344,8 @@ def _turn(session: Session, text: str, *, small: bool, spoken: bool = False,
     if spoken:
         heard = _heard_spans(session, found, loose_spans, spans)
         if heard:  # read the heard amounts back before anything is stored or computed
-            session.pending_spoken, session.pending_spans = text, [span for _, span in heard]
-            return _reply(session, "clarify", _heard_text([value for value, _ in heard], language), language,
+            session.pending_spoken, session.pending_spans = text, [span for _, span, _ in heard]
+            return _reply(session, "clarify", _heard_text([(value, slot) for value, _, slot in heard], language), language,
                           needs_confirmation=True)
     session.calculating = True
 
@@ -368,19 +372,34 @@ def _turn(session: Session, text: str, *, small: bool, spoken: bool = False,
 
 
 def _heard_spans(session: Session, found: dict[str, Any], loose: list[tuple[float, tuple[int, int]]],
-                 spans: dict[str, tuple[int, int]]) -> list[tuple[float, tuple[int, int]]]:
-    """Franc amounts the turn would store, with their text spans, in text order."""
-    heard = [(float(found[slot]), spans[slot]) for slot in MONEY_SLOTS if slot in found and slot in spans]
+                 spans: dict[str, tuple[int, int]]) -> list[tuple[float, tuple[int, int], str | None]]:
+    """Franc amounts the turn would store, with their text spans and slot, in text order."""
+    heard = [(float(found[slot]), spans[slot], slot) for slot in MONEY_SLOTS if slot in found and slot in spans]
     if not heard and loose and (session.awaiting_confirmation or session.asked_slot in REQUIRED):
-        heard = [loose[0]]  # a bare "500" that answers the open question
+        role = None if session.awaiting_confirmation else session.asked_slot
+        heard = [(loose[0][0], loose[0][1], role)]  # a bare "500" that answers the open question
     return sorted(heard, key=lambda item: item[1])
 
 
-def _heard_text(values: list[float], language: str) -> str:
+def _swiss(value: float) -> str:
+    """1000 -> 1'000 (Swiss thousands separator, the same in every language of the read-back)."""
+    whole, _, cents = _fmt(value).partition(".")
+    return f"{int(whole):,}".replace(",", "'") + (f".{cents}" if cents else "")
+
+
+def _heard_text(heard: list[tuple[float, str | None]], language: str) -> str:
+    """Read-back with the role of each amount: "Ich habe verstanden: Rechnung 1'000 Franken, Franchise 300 Franken."
+
+    Without a role ("nein, 500" while confirming) only the amount is read back. Bill first,
+    then franchise, then amounts already paid, so the caller hears them in a fixed order.
+    """
     texts = TEXT[language]
-    amounts = [texts["heard_amount"].format(v=_fmt(value)) for value in values]
-    joined = ", ".join(amounts[:-1]) + texts["heard_and"] + amounts[-1] if len(amounts) > 1 else amounts[0]
-    return texts["heard"].format(amounts=joined)
+    order = {slot: i for i, slot in enumerate(("costs", "franchise", "franchise_used", "selbstbehalt_used"))}
+    items = []
+    for value, slot in sorted(heard, key=lambda item: order.get(item[1], len(order))):
+        amount = texts["heard_amount"].format(v=_swiss(value))
+        items.append(f"{texts['heard_roles'][slot]} {amount}" if slot in texts["heard_roles"] else amount)
+    return texts["heard"].format(amounts=", ".join(items))
 
 
 def amount_question(text: str, language: str | None = None) -> str | None:
@@ -397,9 +416,9 @@ def amount_question(text: str, language: str | None = None) -> str | None:
     rules_only = not found and bool(_RULE_QUESTION.search(text))
     if rules_only or not (intent == "calculate" or is_cost_question(text) or set(found) & set(REQUIRED)):
         return None
-    heard = sorted((spans[slot], float(found[slot])) for slot in MONEY_SLOTS if slot in found and slot in spans)
+    heard = [(float(found[slot]), slot) for slot in MONEY_SLOTS if slot in found and slot in spans]
     language = language if language in TEXT else intents.language(text)
-    return _heard_text([value for _, value in heard], language) if heard else None
+    return _heard_text(heard, language) if heard else None
 
 
 def _apply(session: Session, found: dict[str, Any]) -> None:
