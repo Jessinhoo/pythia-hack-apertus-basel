@@ -156,6 +156,17 @@ def _calculate_in_code(question: str, language: str, sources: dict[str, str],
     arguments = dialog.calculator_arguments(question)
     if arguments is None:
         return None
+    from tools import calculator
+
+    allowed = calculator.ADULT_FRANCHISES if arguments.get("person", "adult") == "adult" else calculator.CHILD_FRANCHISES
+    if arguments["franchise"] not in allowed:
+        # Not a legal Franchise level: ask back right away instead of a model round trip.
+        texts = dialog.TEXT[language]
+        trace.append({"step": "code", "tool": "calculate_cost_share", "arguments": arguments, "ok": False,
+                      "blocked": ["franchise"]})
+        return Answer(status="clarify", language=language, answer=texts["bad_franchise"].format(
+            v=dialog._fmt(arguments["franchise"]), who=texts[arguments.get("person", "adult")],
+            allowed=", ".join(str(a) for a in allowed)))
     result = registry.execute("calculate_cost_share", arguments)
     trace.append({"step": "code", "tool": "calculate_cost_share", "arguments": arguments, "ok": result["ok"]})
     if not result["ok"]:
@@ -282,9 +293,14 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
     amounts_repaired = False
     answer: Answer | None = None
     error: str | None = None
+    if intent == "calculate":
+        # Bill and Franchise stated in the question: compute in code before any model call.
+        # Deterministic and ~1 s instead of 10 to 20 s on hosted 70B, which also tended to
+        # skip the calculator and compute (wrongly) itself.
+        answer = _calculate_in_code(question, language, sources, trace)
 
     try:
-        for step in range(max_steps + MAX_FORMAT_RETRIES + 1):
+        for step in range(0 if answer is not None else max_steps + MAX_FORMAT_RETRIES + 1):
             reply = model.chat(messages, tools=registry.specs() if native else None, small=small, temperature=0)
             tool_calls = reply.get("tool_calls") or []
 
@@ -355,7 +371,8 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
                     "content": f"Your last reply did not match the required JSON format ({exc}). Reply with the JSON object only.",
                 })
         else:
-            error = f"no final answer within {max_steps} steps"
+            if answer is None:
+                error = f"no final answer within {max_steps} steps"
     except Exception as exc:  # noqa: BLE001 - model/network errors become an `error` result, not a crash
         error = f"{type(exc).__name__}: {exc}"
 
