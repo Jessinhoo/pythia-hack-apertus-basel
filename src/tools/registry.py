@@ -79,7 +79,7 @@ TOOLS: dict[str, Tool] = {
                     "franchise": {"type": "number", "description": "Chosen yearly Franchise in CHF"},
                     "franchise_used": {"type": "number", "description": "Franchise already paid this year", "default": 0},
                     "selbstbehalt_used": {"type": "number", "description": "Selbstbehalt already paid this year", "default": 0},
-                    "person": {"type": "string", "enum": ["adult", "child"], "default": "adult"},
+                    "person": {"type": "string", "enum": ["adult", "child"], "description": "adult (19 and older) or child (up to 18)", "default": "adult"},
                     "hospital_days": {"type": "integer", "description": "Days of an inpatient hospital stay, 0 if none", "default": 0},
                 },
                 "required": ["costs", "franchise"],

@@ -319,3 +319,15 @@ class FrenchAmountTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ToolSchemaTest(unittest.TestCase):
+    def test_every_parameter_has_a_description(self):
+        """The CSCS endpoint answers 400 when a tool parameter has no description (tested 04.12.)."""
+        from tools import registry
+
+        for spec in registry.specs():
+            function = spec.get("function", spec)
+            self.assertTrue(function.get("description"), function["name"])
+            for name, prop in function["parameters"].get("properties", {}).items():
+                self.assertTrue(prop.get("description"), f"{function['name']}.{name}")
