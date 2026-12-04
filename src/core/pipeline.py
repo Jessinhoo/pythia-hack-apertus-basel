@@ -1,0 +1,225 @@
+"""Fixed agent pipeline on Apertus (HA07).
+
+    question -> intent guard -> [model <-> tools]* -> standard JSON output -> verifier -> result
+
+- `core.intents` routes first, in code: personal data -> refusal, wish for a
+  human -> handover (both without a model call), recommendation -> neutral facts.
+
+- Apertus decides which tool to call and writes the answer, but only inside a
+  narrow frame: a bounded number of steps and a fixed JSON schema.
+- Code has the last word: `core.verifier` checks every citation against the
+  chunks the tools really returned. Failures become `needs_review`.
+- Two tool modes (LLM_TOOL_MODE): `native` uses OpenAI-style tool calling,
+  `json` uses a JSON action protocol for endpoints without tool calling.
+- Every run is appended to an audit log (AUDIT_LOG, default logs/audit.jsonl)
+  so a decision can be traced afterwards.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from core import intents, model
+from core.jsonout import JSONExtractError, extract_json
+from core.schemas import Answer, SchemaError, answer_from_dict
+from core.verifier import verify
+from tools import registry
+
+MAX_STEPS = 4
+MAX_FORMAT_RETRIES = 1
+
+OUTPUT_RULES = """Final answer: reply with ONE JSON object and nothing else:
+{"action": "final", "status": "answered" | "abstained" | "clarify", "answer": "<text>",
+ "citations": [{"source": "<chunk id>", "quote": "<verbatim text from that chunk>", "location": "<heading or page>"}],
+ "language": "<ISO code of the user's language>"}
+Rules:
+- Use only information from tool results. Every statement needs a citation.
+- "quote" must be copied character by character from the chunk "text".
+- Never calculate yourself: amounts come from calculate_cost_share; quote its "explanation".
+- If information is missing (e.g. the Franchise for a calculation), set "status": "clarify",
+  ask ONE short question in "answer" and leave "citations" empty.
+- If the tool results do not contain the answer, set "status": "abstained" and say so.
+- Never give a personal recommendation (which Franchise or model to choose).
+- Keep answers short (spoken aloud by a voicebot): at most 3 sentences.
+- Answer in the language of the user's question."""
+
+ROLE = (
+    "You are the voice assistant of a Swiss health insurer, built on Apertus. You explain the Swiss basic "
+    "health insurance (KVG) to customers, with sources."
+)
+
+SYSTEM_NATIVE = ROLE + " Use the tools to find sources first.\n\n" + OUTPUT_RULES
+
+SYSTEM_JSON = (
+    ROLE + " You cannot answer from memory; search first.\n"
+    "To call a tool, reply with ONE JSON object and nothing else:\n"
+    '{"action": "tool", "name": "<tool name>", "arguments": {...}}\n'
+    "Available tools:\n{tools}\n\n" + OUTPUT_RULES
+)
+
+
+def tool_mode() -> str:
+    chosen = os.getenv("LLM_TOOL_MODE", "native").strip().lower()
+    return chosen if chosen in ("native", "json") else "native"
+
+
+def _audit(record: dict[str, Any]) -> None:
+    path = Path(os.getenv("AUDIT_LOG", "logs/audit.jsonl"))
+    if str(path).lower() in ("", "off", "none"):
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def _is_tool_action(data: dict[str, Any]) -> bool:
+    """JSON tool call. Apertus 8B (MLX) often writes the tool name into "action"
+    ({"action": "search_knowledge", "name": ..., "arguments": ...}) instead of
+    "tool"; anything with name + arguments that is not "final" counts too."""
+    if data.get("action") == "tool":
+        return True
+    return data.get("action") != "final" and "name" in data and isinstance(data.get("arguments"), dict)
+
+
+def _collect_sources(result: dict[str, Any], sources: dict[str, str]) -> None:
+    if not result.get("ok"):
+        return
+    payload = result.get("result", {})
+    for hit in payload.get("hits", []):
+        sources[hit["id"]] = hit["text"]
+    if "explanation" in payload and "id" in payload:  # calculator result
+        sources[payload["id"]] = payload["explanation"]
+
+
+def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> dict[str, Any]:
+    """Answer `question` and return the standard output (docs/schnittstellen.md, section 2)."""
+    started = time.perf_counter()
+    run_id = uuid.uuid4().hex[:12]
+    intent = intents.classify(question)
+    language = intents.language(question)
+    if intent in intents.FIXED_REPLIES:
+        return _fixed(question, intent, language, run_id, started, small)
+
+    mode = tool_mode()
+    native = mode == "native"
+    system = SYSTEM_NATIVE if native else SYSTEM_JSON.replace("{tools}", registry.describe())
+    messages: list[dict[str, Any]] = [
+        {"role": "system", "content": system},
+        {"role": "user", "content": question},
+    ]
+    if intent == "no_recommendation":
+        messages[0]["content"] += "\n\n" + intents.NO_RECOMMENDATION_HINT
+    elif intent == "calculate":
+        messages[0]["content"] += "\n\nThe user asks about amounts: call calculate_cost_share."
+    sources: dict[str, str] = {}
+    trace: list[dict[str, Any]] = []
+    format_retries = 0
+    answer: Answer | None = None
+    error: str | None = None
+
+    try:
+        for step in range(max_steps + MAX_FORMAT_RETRIES):
+            reply = model.chat(messages, tools=registry.specs() if native else None, small=small, temperature=0)
+            tool_calls = reply.get("tool_calls") or []
+
+            if tool_calls:
+                messages.append({"role": "assistant", "content": reply.get("content"), "tool_calls": tool_calls})
+                for call in tool_calls:
+                    name = call["function"]["name"]
+                    result = registry.execute(name, call["function"].get("arguments", "{}"))
+                    _collect_sources(result, sources)
+                    trace.append({"step": step, "tool": name, "arguments": call["function"].get("arguments"), "ok": result["ok"]})
+                    messages.append({"role": "tool", "tool_call_id": call.get("id", ""), "content": json.dumps(result, ensure_ascii=False)})
+                continue
+
+            content = reply.get("content") or ""
+            messages.append({"role": "assistant", "content": content})
+            try:
+                data = extract_json(content)
+                if _is_tool_action(data):
+                    name = str(data.get("name", ""))
+                    result = registry.execute(name, data.get("arguments", {}))
+                    _collect_sources(result, sources)
+                    trace.append({"step": step, "tool": name, "arguments": data.get("arguments"), "ok": result["ok"]})
+                    messages.append({"role": "user", "content": "TOOL_RESULT " + json.dumps(result, ensure_ascii=False)})
+                    continue
+                answer = answer_from_dict(data)
+                break
+            except (JSONExtractError, SchemaError) as exc:
+                trace.append({"step": step, "format_error": str(exc)})
+                if format_retries >= MAX_FORMAT_RETRIES:
+                    error = f"invalid output after retry: {exc}"
+                    break
+                format_retries += 1
+                messages.append({
+                    "role": "user",
+                    "content": f"Your last reply did not match the required JSON format ({exc}). Reply with the JSON object only.",
+                })
+        else:
+            error = f"no final answer within {max_steps} steps"
+    except Exception as exc:  # noqa: BLE001 - model/network errors become an `error` result, not a crash
+        error = f"{type(exc).__name__}: {exc}"
+
+    if answer is None:
+        answer = Answer(status="error", answer=error or "unknown error", citations=[], language=language)
+        verification = {"passed": False, "checked": 0, "failures": [answer.answer]}
+    else:
+        check = verify(answer, sources)
+        verification = check.to_dict()
+        if not check.passed and answer.status == "answered":
+            answer.status = "needs_review"
+    answer.intent = intent
+
+    output = {
+        **answer.to_dict(),
+        "verification": verification,
+        "meta": {
+            "run_id": run_id,
+            "backend": model.mode(),
+            "model": _safe_model_name(small),
+            "tool_mode": mode,
+            "steps": trace,
+            "latency_ms": round((time.perf_counter() - started) * 1000),
+        },
+    }
+    _audit({
+        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "question": question,
+        "sources": sorted(sources),
+        **output,
+    })
+    return output
+
+
+def _fixed(question: str, intent: str, language: str, run_id: str, started: float, small: bool) -> dict[str, Any]:
+    """Answer guarded intents in code, without a model call."""
+    status = "refused" if intent == "pii_refusal" else "handover"
+    answer = Answer(status=status, answer=intents.FIXED_REPLIES[intent][language], language=language, intent=intent)
+    output = {
+        **answer.to_dict(),
+        "verification": {"passed": True, "checked": 0, "failures": []},
+        "meta": {
+            "run_id": run_id,
+            "backend": model.mode(),
+            "model": "none (rule)",
+            "tool_mode": tool_mode(),
+            "steps": [],
+            "latency_ms": round((time.perf_counter() - started) * 1000),
+        },
+    }
+    logged_question = "[redacted: personal data]" if intent == "pii_refusal" else question
+    _audit({"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), "question": logged_question, "sources": [], **output})
+    return output
+
+
+def _safe_model_name(small: bool) -> str:
+    try:
+        return model.model_name(small)
+    except model.ModelConfigError:
+        return "unconfigured"

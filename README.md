@@ -1,98 +1,93 @@
-# pythia-hack-apertus-basel
+# Hack Apertus Basel — Challenge Partner: CSS
 
-Hackathon project built on [Apertus](https://www.swiss-ai.org/apertus), the open Swiss LLM.
+**Team Pythia** (Tim, Jack, Jessey)
 
-## Team
+How to run our voicebot core, architecture and tests: [src/README.md](src/README.md). Quick start: `./src/scripts/run_demo.sh`
 
-| Name | Role |
-|------|------|
-| _TBD_ | _TBD_ |
+Template repository for [Hack Apertus](https://hackapertus.ch/) submissions.
+Every project keeps the same layout, so organizers and judges find the same
+things in the same place.
 
-## Status
+Submissions must use the v1.5 Apertus model family.
+The submission must comply with the [HackApertus T&C](https://hackapertus.ch/terms-and-conditions) and the [model and challenge requirements](https://hackapertus.notion.site/basel-challenges-model-requirements)
 
-Setup phase. **The case will be announced on 04.12.** Ready as a case-independent template:
+## 🎯 The Challenge
 
-- agent core (HA07): fixed pipeline on Apertus, tool calling, standard JSON output and a code verifier; runs without any key (mock backend),
-- knowledge base (HA08): multilingual vector search with page/section sources,
-- Streamlit frontend (HA09) with the Pythia design tokens.
+Voicebot for Swiss Health Insurance Customers
 
-## Quick start
+The voicebot that helps customers understand the Swiss health insurance system, with sources and clarifying questions.
 
-```bash
-git clone https://github.com/Jessinhoo/pythia-hack-apertus-basel.git && cd pythia-hack-apertus-basel
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env   # then fill in your values
-./scripts/run_demo.sh
+## 🔧 Resources & Tools
+
+Check our resources & tools page for detailed information:
+[Resources & Tools](https://hackapertus.notion.site/basel-resources-tools)
+
+| Models           | URL                                      |
+|------------------|------------------------------------------|
+| Apertus v1.5 8B  | [huggingface.co/swiss-ai/Apertus-v1.5-8B](https://huggingface.co/swiss-ai/Apertus-v1.5-8B)  |
+| Apertus v1.5 70B | [huggingface.co/swiss-ai/Apertus-v1.5-70B](https://huggingface.co/swiss-ai/Apertus-v1.5-70B) |
+
+## The structure
+
+Keep the files and directories as shown below — don't rename or move them.
+
+| Path | What it is |
+| --- | --- |
+| `README.md` | The submission requirements |
+| `technical_report.md` | The deeper write-up: architecture, evaluation, limitations |
+| `challenge_description.md` | Complete Challenge description incl. deliverables 
+| `LICENSE` | Apache-2.0 |
+| `src/` | Your code |
+
+## Environment
+
+- Include instructions for running the project in your technical report.
+- Use the following environment variables:
+```
+LLM_NAME — name and version of the model
+LLM_BASE_URL — endpoint base URL
+LLM_API_KEY — your API key
 ```
 
-`./scripts/run_demo.sh` alone also works: it creates the venv, installs requirements, copies `.env` if missing and serves the demo at http://127.0.0.1:8501.
+## 📦 Submission Requirements & Deliverables
 
-Without a model in `.env`, the demo uses the offline mock backend (tag "Mock"); `APERTUS_MODE=mock` forces it. Without a browser: `.venv/bin/python -m app.demo "your question"`.
+The submission must:
+1. follow the template repo and include all prerequisite files and definitions
+2. run end-to-end when judges try to run it
 
-### Apertus locally on a Mac (MLX)
+### Git repo (URL)
+- Create your repo from this template (**Use this template**).
+- Keep the layout as it is: don't rename or move its files.
+- Set the repo to PUBLIC (Settings --> Collaborators --> Manage Visibility)
+- Submit the URL of YOUR Git repo.
 
-Runs the 8B model on Apple Silicon behind an OpenAI-compatible server (`mlx_lm.server`). One-time setup, in a separate venv (not the demo's `.venv`):
+### Technical Report (pdf)
+- Update [technical_report.md](technical_report.md) in this repository with all the details for your submission.
+- Upload a pdf of your technical report to the root of the repo, named as `TeamName_Report.pdf`.
+- Format: pdf, max. 6 pages w/o references
+- Submit the pdf of the technical report.
 
-```bash
-python3 -m venv ~/.venvs/apertus-mlx
-~/.venvs/apertus-mlx/bin/pip install --upgrade pip mlx-lm
-```
+### Demo video (URL)
+- Max. 2 min demo video of your prototype
+- Add the link to the **Demo** field at the top of [technical_report.md](technical_report.md)
+- Submit the URL of the video.
 
-Then, in `.env`:
+### Pitch deck (pdf)
+- Max. 10 slides
 
-```
-APERTUS_MODE=local
-APERTUS_TOOL_MODE=json
-LOCAL_BASE_URL=http://localhost:8080/v1
-LOCAL_MODEL=m1rkocasu/Apertus-v1.5-8B-text-MLX-8bit
-MLX_VENV=~/.venvs/apertus-mlx
-```
+## Getting started
 
-From then on `./scripts/run_demo.sh` is all you need: if nothing listens on the local port, it starts `mlx_lm.server` (log in `logs/mlx_server.log`, first start downloads ~9 GB) and stops it again on Ctrl+C. A server you started yourself (or LM Studio) is reused and left running. If the local server cannot start, the demo falls back to the mock backend and says so. For local servers `core/model.py` turns Apertus' thinking mode off (otherwise reasoning can use up the token limit and tool calling fails). `APERTUS_TOOL_MODE=json` is needed with MLX: `mlx_lm.server` does not parse Apertus' native tool calls (tested 03.12.: the model answered without searching and invented a source, which the verifier flagged).
-
-### Knowledge base (RAG)
-
-Answers cite their sources (document, page or section). Put documents (`.pdf`, `.md`, `.txt`) into:
-
-- `data/docs/` for public or synthetic documents (committed; contains five synthetic samples),
-- `data/raw/` for case documents that must not go into the public repo (gitignored).
-
-`./scripts/run_demo.sh` rebuilds the index when documents change (first build downloads the embedding model `BAAI/bge-m3`, ~2.1 GB). Manually:
-
-```bash
-python -m knowledge.ingest     # build the index (knowledge/index/, gitignored)
-python -m eval.rag_smoke       # retrieval check on the synthetic samples
-```
-
-Entry point for code: `knowledge.store.search(query, k)` (`docs/schnittstellen.md`, section 3). With an index it uses vector search; if nothing passes the relevance threshold (`RAG_MIN_SCORE`) it returns no hit and the pipeline abstains instead of guessing. Without an index (fresh clone, mock backend) it falls back to BM25. Design: `docs/adr/0003-rag-vector-search.md`.
-
-## Architecture
-
-```
-question -> [Apertus <-> tools]* -> standard JSON output -> verifier (code) -> result + audit log
-```
-
-- `core/model.py`: the only place that calls a model. `APERTUS_MODE=remote|local|mock`.
-- `core/pipeline.py`: at most 4 tool steps, then one JSON answer; one retry on invalid JSON.
-- `core/verifier.py`: every quote must appear verbatim in a retrieved chunk, else `needs_review`.
-- `knowledge/store.py`: `search(query, k)` for the `search_knowledge` tool; vector search (HA08), BM25 fallback.
-- Interfaces: [`docs/schnittstellen.md`](docs/schnittstellen.md), decisions: [`docs/adr/`](docs/adr/) (0001 frontend, 0002 agent core, 0003 RAG).
-
-Run the tests (offline): `.venv/bin/python -m unittest -v`
-
-```
-app/        Streamlit frontend (streamlit_app.py), design tokens (tokens.css, theme.css), CLI demo (demo.py)
-core/       Agent pipeline, verifier, schemas, model adapter (model.py is the only place that calls a model)
-tools/      Tools the model can call
-knowledge/  Retrieval (RAG): store.search(query, k) is the entry point; ingest.py builds the vector index
-eval/       Test set, results.csv, rag_smoke.py (retrieval check)
-data/       docs/: public or synthetic documents; raw/: case data (gitignored)
-docs/       Interfaces (schnittstellen.md) and ADRs (adr/)
-scripts/    run_demo.sh, make_sample_pdf.py
-tests/      Offline unit tests (python -m unittest)
-```
+1. Click **Use this template** to create your own repository.
 
 ## License
 
-[Apache License 2.0](LICENSE)
+All Hack Apertus projects are open-sourced. Please check our Terms & Conditions for specific licensing details (6. What you build is open source): https://hackapertus.ch/terms-and-conditions
+
+## Support
+
+### FAQ
+💡 https://hackapertus.ch/faq
+
+### Contact
+
+💬 In case you have questions, join the conversation on Discord. Alternatively, send an email to “hello@hackapertus.ch”.
