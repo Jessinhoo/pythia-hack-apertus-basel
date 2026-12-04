@@ -8,7 +8,7 @@
 
 /* --- Page ------------------------------------------------------------------ */
 .stApp {
-  background: var(--py-white);
+  background: var(--py-app-bg);
   color: var(--py-blue-900);
   font-family: var(--py-font-sans);
   font-size: var(--py-text-base);
@@ -85,7 +85,7 @@
   z-index: 2;                                  /* above the header band it overlaps */
   margin-top: calc(-1 * var(--py-space-6));
   background: var(--py-white);
-  border: none;
+  border: 1px solid var(--py-card-border);
   border-radius: var(--py-radius-card);
   box-shadow: var(--py-shadow);
   padding: var(--py-space-4);
@@ -148,18 +148,18 @@
 .stApp .st-key-ask_row > :is(.st-key-ask, .st-key-clear) { flex: 0 0 auto; width: auto; }
 .stApp .st-key-ask_row > [class*="st-key-recorded"] { flex: 1 1 16rem; min-width: 14rem; width: auto; }
 
-/* --- Buttons: pill, small caps (css.ch c-btn) -------------------------------- */
+/* --- Buttons: myCSS app look (login screen): 4px radius, normal case, gradient primary --- */
 .stApp [data-testid^="stBaseButton-"] {
   min-height: 3rem;
   padding: 0 var(--py-space-4);
-  border: 1px solid var(--py-blue-900);
-  border-radius: var(--py-radius-pill);
+  border: none;
+  border-radius: var(--py-radius-button);
   box-shadow: none;
-  font-size: var(--py-eyebrow-size);
+  font-size: 1rem;
   font-weight: var(--py-weight-regular);
-  letter-spacing: var(--py-eyebrow-tracking);
-  text-transform: uppercase;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  letter-spacing: 0;
+  text-transform: none;
+  transition: background-color 0.15s ease, filter 0.15s ease;
 }
 .stApp [data-testid^="stBaseButton-"] * { color: inherit; letter-spacing: inherit; }
 /* font only on text, never on the Material icon span: font: inherit turned the icon
@@ -168,25 +168,24 @@
 
 .stApp [data-testid^="stBaseButton-primary"],
 .stApp [data-testid^="stBaseButton-primary"]:focus {
-  background: var(--py-blue-900);
+  background: var(--py-gradient-app);
   color: var(--py-white);
 }
 .stApp [data-testid^="stBaseButton-primary"]:hover,
 .stApp [data-testid^="stBaseButton-primary"]:active {
-  background: var(--py-blue-700);
-  border-color: var(--py-blue-700);
+  background: var(--py-gradient-app);
+  filter: brightness(1.08);
   color: var(--py-white);
 }
 .stApp [data-testid^="stBaseButton-secondary"],
 .stApp [data-testid^="stBaseButton-secondary"]:focus {
-  background: var(--py-white);
+  background: var(--py-blue-5);
   color: var(--py-blue-900);
 }
 .stApp [data-testid^="stBaseButton-secondary"]:hover,
 .stApp [data-testid^="stBaseButton-secondary"]:active {
-  background: var(--py-sand-200);
+  background: var(--py-blue-10);
   color: var(--py-blue-900);
-  border-color: var(--py-blue-900);
 }
 
 .stApp :is([data-testid^="stBaseButton-"], [data-testid="stSkipToContent"], a):focus-visible {
@@ -198,6 +197,7 @@
 /* --- Answer card --------------------------------------------------------------- */
 .py-card {
   background: var(--py-white);
+  border: 1px solid var(--py-card-border);
   border-radius: var(--py-radius-card);
   box-shadow: var(--py-shadow);
   padding: var(--py-space-4);
@@ -599,3 +599,26 @@
     font-size: var(--py-text-sm);
   }
 }
+
+/* --- Links in answers: tap a number to call (tel:), a web address opens a new tab ------- */
+.stApp a.py-link {
+  color: var(--py-blue-700);
+  font-weight: var(--py-weight-regular);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  overflow-wrap: anywhere; /* long web addresses wrap on a phone */
+}
+.stApp a.py-link[href^="tel:"] { white-space: nowrap; }
+.stApp a.py-link:hover { color: var(--py-blue-900); }
+.stApp a.py-link[href^="tel:"]::before { content: "\260E\FE0E\00A0"; text-decoration: none; display: inline-block; }
+
+/* --- Help box in the footer (myCSS "Hilfe erhalten") ------------------------------------- */
+.app-help { display: grid; gap: var(--py-space-1); margin-bottom: var(--py-space-2); }
+.stApp .app-band--footer .app-help__title { margin: 0; font-size: var(--py-text-base); font-weight: var(--py-weight-regular); }
+.stApp .app-band--footer .app-help a {
+  display: flex; justify-content: space-between; align-items: center; gap: var(--py-space-2);
+  padding: var(--py-space-1) 0; border-top: 1px solid var(--py-white-20);
+  color: var(--py-white); text-decoration: none;
+}
+.stApp .app-band--footer .app-help a span:last-child { font-weight: var(--py-weight-regular); white-space: nowrap; }
+.stApp .app-band--footer .app-help a:hover span:last-child { text-decoration: underline; }
