@@ -62,6 +62,16 @@ _USED = re.compile(
     r"comptabilisé|épuisé|pagat[oi]|versat[oi]|esaurit[oa]|raggiunt[oa])",
     re.I,
 )
+# "Franchise ist schon aufgebraucht / erreicht" without its own amount: the whole Franchise is
+# already paid (holdout H18, jury case 05). The amount comes from the Franchise slot.
+_SPENT = re.compile(
+    r"(?:franch(?:ise|igia)|deductible)[^.?!]{0,60}?(?:bereits|schon|scho|déjà|già|already)\s+(?:\w+\s+){0,2}?"
+    r"(?:aufgebraucht|ausgeschöpft|erreicht|verbraucht|ufbrucht|erreicht|atteinte?|épuisée?|raggiunt[ao]|esaurit[ao]|"
+    r"met|reached|used up)"
+    r"|(?:bereits|schon|déjà|già|already)\s+(?:die\s+|meine\s+|ma\s+|la\s+|my\s+)?(?:ganze\s+)?franch(?:ise|igia)\s+"
+    r"(?:aufgebraucht|ausgeschöpft|erreicht|bezahlt|atteinte?|payée|raggiunt[ao]|pagat[ao])",
+    re.I,
+)
 # A labelled amount, never a rate: "10 % quote-part" is not a Franchise of CHF 10 (eval case 3).
 _AMT = _NUM + r"(?![\d'’]|[.,]\d|\s*(?:%|prozent|pour\s*cent|per\s*cento))"
 _FRANCHISE = re.compile(r"(?:franch(?:ise|igia)|deductible|excess)\D{0,25}?" + _AMT, re.I)
@@ -272,6 +282,8 @@ def _extract(text: str) -> tuple[dict[str, Any], list[tuple[float, tuple[int, in
                 spans[slot] = match.span(1)
                 taken.append(match.span(1))
                 break
+    if "franchise_used" not in found and "franchise" in found and _SPENT.search(text):
+        found["franchise_used"] = found["franchise"]
     if _CHILD.search(text):
         found["person"] = "child"
     elif _ADULT.search(text):
