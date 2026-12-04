@@ -271,7 +271,6 @@
 .stApp .app-review p { margin: 0; color: inherit; font-size: var(--py-text-sm); }
 
 /* Loading: text label plus progress bar, never a spinner alone. */
-.stApp .app-heard { margin: 0 0 var(--py-space-2); font-size: var(--py-text-base); }
 .stApp .app-loading p { margin: 0 0 var(--py-space-2); font-size: var(--py-text-base); }
 .app-progress { position: relative; height: 0.25rem; overflow: hidden; border-radius: var(--py-radius-pill); background: var(--py-sand-200); }
 .app-progress__bar {

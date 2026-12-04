@@ -34,7 +34,6 @@ PLACEHOLDER = "z. B. Ich habe eine Rechnung über 1000 Franken und eine Franchis
 BTN_ASK = "Fragen"
 BTN_CLEAR = "Leeren"
 LABEL_RECORD = "Frage sprechen"
-HEARD = "Verstanden"
 STT_LOADING = "Ich höre zu"
 STT_ERROR = "Die Aufnahme konnte nicht verarbeitet werden. Bitte noch einmal aufnehmen oder die Frage tippen."
 STT_EMPTY = "In der Aufnahme war keine Frage zu hören. Bitte noch einmal aufnehmen."
@@ -241,7 +240,6 @@ def _clear() -> None:
     st.session_state["question"] = ""
     st.session_state["result"] = None
     st.session_state["error"] = False
-    st.session_state["heard"] = None
     st.session_state["translate"] = None
 
 
@@ -334,9 +332,16 @@ def main() -> None:
 
     st.session_state.setdefault("result", None)
     st.session_state.setdefault("error", False)
-    st.session_state.setdefault("heard", None)
 
     header()
+
+    # A finished transcription is put into the question field on the rerun after it, because
+    # a widget's value can only be set before the widget is drawn. The user sees and can
+    # correct exactly what was understood (Standard German for Swiss German, else fr/it).
+    transcript = st.session_state.pop("transcript", None)
+    if transcript:
+        st.session_state["question"] = transcript
+        st.session_state["pending"] = transcript
 
     # Not an st.form: a recorder inside a form would only report on submit, and speech
     # is the main input, so the microphone sits in the card next to the buttons.
@@ -347,17 +352,13 @@ def main() -> None:
             st.button(BTN_CLEAR, type="secondary", key="clear", on_click=_clear)
             recorded = st.audio_input(LABEL_RECORD, key="recorded", label_visibility="collapsed")
 
-
-    heard_slot = st.empty()
     slot = st.empty()
 
     if asked and question.strip():
-        st.session_state["heard"] = None
         _answer(question.strip(), slot)
 
     pending = st.session_state.pop("pending", None)
     if pending:
-        st.session_state["heard"] = None
         _answer(pending, slot)
 
     audio = recorded  # live dictation only: speech is the input, no file upload
@@ -368,12 +369,9 @@ def main() -> None:
         if digest != st.session_state.get("audio_digest"):
             st.session_state["audio_digest"] = digest
             heard = _transcribe(data, audio.name, slot)
-            st.session_state["heard"] = heard
             if heard:
-                _answer(heard, slot)
-
-    if st.session_state.get("heard"):
-        heard_slot.html(f'<p class="app-heard"><strong>{esc(HEARD)}:</strong> «{esc(st.session_state["heard"])}»</p>')
+                st.session_state["transcript"] = heard
+                st.rerun()  # draw the field with the transcript, then answer it (see above)
 
     # Preview a state without typing: ?state=loading | error | answer | review | abstained | offtopic
     preview = st.query_params.get("state")
