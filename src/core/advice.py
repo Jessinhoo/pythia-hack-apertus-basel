@@ -40,7 +40,7 @@ TEXT = {
         "• Überlegen Sie, welche Arzt- und Medikamentenkosten Sie erwarten und welchen Betrag Sie bei einer "
         "unerwarteten Behandlung auf einmal bezahlen könnten.\n"
         "Nächster Schritt: Prämien für jede Franchise vergleichen auf priminfo.admin.ch (BAG). "
-        "Persönlich berät Sie das CSS-Kundencenter (Mo–Fr 8–18 Uhr)."
+        "Persönlich berät Sie das CSS-Kundencenter unter 0844 277 277 (Mo–Fr 8–18 Uhr)."
     ),
     "fr": (
         "Je ne peux pas choisir la franchise à votre place. Ces points aident à décider :\n"
@@ -50,7 +50,7 @@ TEXT = {
         "• Réfléchissez aux frais médicaux que vous attendez et au montant que vous pourriez payer d'un coup "
         "en cas de traitement imprévu.\n"
         "Prochaine étape : comparer les primes pour chaque franchise sur priminfo.admin.ch (OFSP). "
-        "Le service clientèle de la CSS vous conseille personnellement (lu–ve 8–18 h)."
+        "Le service clientèle de la CSS vous conseille personnellement au 0844 277 277 (lu–ve 8–18 h)."
     ),
     "it": (
         "Non posso scegliere la franchigia al posto suo. Questi punti aiutano a decidere:\n"
@@ -59,7 +59,7 @@ TEXT = {
         "• Dopo la franchigia si aggiunge un'aliquota del 10 %, al massimo CHF 700 all'anno.\n"
         "• Pensi alle spese mediche che si aspetta e a quanto potrebbe pagare in una volta per una cura imprevista.\n"
         "Prossimo passo: confrontare i premi per ogni franchigia su priminfo.admin.ch (UFSP). "
-        "Il servizio clienti della CSS la consiglia personalmente (lu–ve 8–18)."
+        "Il servizio clienti della CSS la consiglia personalmente allo 0844 277 277 (lu–ve 8–18)."
     ),
     "en": (
         "I cannot choose the deductible for you. These points help you decide:\n"
@@ -68,7 +68,7 @@ TEXT = {
         "• After the deductible, a 10 % share is added, at most CHF 700 per year.\n"
         "• Think about the medical costs you expect and how much you could pay at once for an unexpected treatment.\n"
         "Next step: compare the premiums for each deductible on priminfo.admin.ch (FOPH). "
-        "CSS customer service advises you personally (Mon–Fri 8–18)."
+        "CSS customer service advises you personally on 0844 277 277 (Mon–Fri 8–18)."
     ),
 }
 

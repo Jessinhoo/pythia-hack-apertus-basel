@@ -93,7 +93,7 @@ def _quoted(quote: str, chunk: str) -> bool:
 # 04.12.). Such a sentence changes what the caller pays; it must stand in a cited source, else the
 # answer is not shown as checked. The keyword itself has to appear in the cited text.
 _EXCEPTION = re.compile(
-    r"gilt nicht|gelten nicht|entfällt|entfallen|keine franchise|ohne franchise|kein selbstbehalt|ohne selbstbehalt|"
+    r"gilt nicht|gelten nicht|entfällt|entfallen|keinen? franchise|ohne franchise|keinen? selbstbehalt|keine kostenbeteiligung|ohne selbstbehalt|"
     r"kostenlos|gratis|vollständig übernommen|übernimmt (?:die )?(?:gesamten|ganzen|vollen|alle) kosten|ausgenommen|"
     r"ne s'applique pas|sans franchise|sans quote-part|gratuit|entièrement pris en charge|"
     r"non si applica|senza franchigia|gratuit[oa]|interamente coperto|"

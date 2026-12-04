@@ -90,6 +90,7 @@ BASELINE_SYSTEM = (
 _ADVICE = re.compile(
     r"(ich (würde|empfehle) ihnen|empfehle ich|wählen sie (die|eine) (höhere|tiefere|hohe|tiefe)|"
     r"(höhere|hohe|tiefere|tiefe|niedrigere) franchise (ist|wäre) (für sie )?(sinnvoll|besser|empfehlenswert)|"
+    r"\bkann\b[^.?!]{0,60}\b(sinnvoll|besser|empfehlenswert|lohnenswert) sein|lohnt sich (für sie|eher)|"
     r"je vous (recommande|conseille))",
     re.I,
 )
