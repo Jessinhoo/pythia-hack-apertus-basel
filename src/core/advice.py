@@ -1,0 +1,85 @@
+"""Fixed answer for "which Franchise should I take?" (no model, no evaluation of the person).
+
+Jack's live test (04.12.): "Weli Franchise sött ich näh, ich bi 22 und fasch nie chrank?" got
+"eine höhere Franchise kann sinnvoll sein" from Apertus - a recommendation, and no next step.
+CSS asked for no personal advice. So this answer is a template: the facts that matter for the
+choice, each backed by a quote from the knowledge base, then where to compare and who advises.
+"""
+
+from __future__ import annotations
+
+from core.schemas import Answer, Citation
+
+# Chunk ids and verbatim quotes from src/data/docs (the verifier checks them like any citation).
+_SOURCES = {
+    "de": (
+        ("kvg_kostenbeteiligung_de.md#0", "Franchise",
+         "Erwachsene können eine Franchise von CHF 300, 500, 1000, 1500, 2000 oder 2500 wählen."),
+        ("kvg_kostenbeteiligung_de.md#0", "Franchise",
+         "Wer eine höhere Franchise wählt, bezahlt eine tiefere Prämie, trägt aber im Krankheitsfall mehr Kosten selbst."),
+        ("kvg_kostenbeteiligung_de.md#1", "Selbstbehalt",
+         "Der Selbstbehalt beträgt höchstens CHF 700 pro Jahr für Erwachsene und CHF 350 für Kinder."),
+    ),
+    "fr": (
+        ("kvg_participation_fr.md#0", "Franchise",
+         "Les adultes peuvent choisir une franchise de 300, 500, 1000, 1500, 2000 ou 2500 francs."),
+        ("kvg_participation_fr.md#0", "Franchise",
+         "Une franchise plus élevée donne une prime plus basse, mais la personne assurée paie davantage de frais "
+         "elle-même en cas de maladie."),
+        ("kvg_participation_fr.md#1", "Quote-part",
+         "La quote-part s'élève au maximum à 700 francs par an pour les adultes et à 350 francs pour les enfants."),
+    ),
+}
+
+TEXT = {
+    "de": (
+        "Welche Franchise für Sie passt, kann ich nicht für Sie entscheiden. Diese Punkte helfen beim Entscheid:\n"
+        "• Erwachsene wählen eine Franchise zwischen CHF 300 und CHF 2500.\n"
+        "• Eine höhere Franchise senkt die Prämie, dafür bezahlen Sie im Krankheitsfall mehr selbst.\n"
+        "• Nach der Franchise kommen 10 % Selbstbehalt dazu, höchstens CHF 700 pro Jahr.\n"
+        "• Überlegen Sie, welche Arzt- und Medikamentenkosten Sie erwarten und welchen Betrag Sie bei einer "
+        "unerwarteten Behandlung auf einmal bezahlen könnten.\n"
+        "Nächster Schritt: Prämien für jede Franchise vergleichen auf priminfo.admin.ch (BAG). "
+        "Persönlich berät Sie das CSS-Kundencenter (Mo–Fr 8–18 Uhr)."
+    ),
+    "fr": (
+        "Je ne peux pas choisir la franchise à votre place. Ces points aident à décider :\n"
+        "• Les adultes choisissent une franchise entre 300 et 2500 francs.\n"
+        "• Une franchise plus élevée réduit la prime, mais vous payez davantage vous-même en cas de maladie.\n"
+        "• Après la franchise s'ajoute une quote-part de 10 %, au maximum 700 francs par an.\n"
+        "• Réfléchissez aux frais médicaux que vous attendez et au montant que vous pourriez payer d'un coup "
+        "en cas de traitement imprévu.\n"
+        "Prochaine étape : comparer les primes pour chaque franchise sur priminfo.admin.ch (OFSP). "
+        "Le service clientèle de la CSS vous conseille personnellement (lu–ve 8–18 h)."
+    ),
+    "it": (
+        "Non posso scegliere la franchigia al posto suo. Questi punti aiutano a decidere:\n"
+        "• Gli adulti scelgono una franchigia tra CHF 300 e CHF 2500.\n"
+        "• Una franchigia più alta riduce il premio, ma in caso di malattia paga di più di tasca propria.\n"
+        "• Dopo la franchigia si aggiunge un'aliquota del 10 %, al massimo CHF 700 all'anno.\n"
+        "• Pensi alle spese mediche che si aspetta e a quanto potrebbe pagare in una volta per una cura imprevista.\n"
+        "Prossimo passo: confrontare i premi per ogni franchigia su priminfo.admin.ch (UFSP). "
+        "Il servizio clienti della CSS la consiglia personalmente (lu–ve 8–18)."
+    ),
+    "en": (
+        "I cannot choose the deductible for you. These points help you decide:\n"
+        "• Adults choose a deductible between CHF 300 and CHF 2500.\n"
+        "• A higher deductible lowers the premium, but you pay more yourself when you are ill.\n"
+        "• After the deductible, a 10 % share is added, at most CHF 700 per year.\n"
+        "• Think about the medical costs you expect and how much you could pay at once for an unexpected treatment.\n"
+        "Next step: compare the premiums for each deductible on priminfo.admin.ch (FOPH). "
+        "CSS customer service advises you personally (Mon–Fri 8–18)."
+    ),
+}
+
+
+def answer(language: str) -> tuple[Answer, dict[str, str]]:
+    """The fixed answer in `language` and the source texts it cites (for the verifier)."""
+    from knowledge import store  # local import: keeps core importable without the index
+
+    language = language if language in TEXT else "de"
+    quotes = _SOURCES["fr" if language == "fr" else "de"]  # IT/EN cite the German text, like the pipeline
+    chunks = {c.id: c.text for c in store.load_chunks()}
+    sources = {chunk_id: chunks[chunk_id] for chunk_id, _, _ in quotes if chunk_id in chunks}
+    citations = [Citation(source=chunk_id, quote=quote, location=location) for chunk_id, location, quote in quotes]
+    return Answer(status="answered", answer=TEXT[language], citations=citations, language=language), sources
