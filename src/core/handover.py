@@ -53,8 +53,10 @@ RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         # was transcribed as "Brusteinziehung"); "schnuufe" = breathe.
         r"brus(?:ch)?t\w*schm[eä]rz|schm[eä]rz\w* (?:i|in) de(?:r)? brus(?:ch)?t|brus(?:ch)?t\w*weh|brusteinzieh|"
         r"(?:tuet|tut|macht)\s+(?:mir\s+)?(?:d|die|mini|meine)\s+brus(?:ch)?t\s+(?:so\s+|sehr\s+|extrem\s+)?weh|"
-        r"(?:cha|chan|chann|ka|kann)(?:\s+\w+){0,2}\s+(?:nid|nöd|nüt|nicht|chuum|kaum|fasch nid|fast nicht)\s+(?:meh\s+)?(?:schnuufe|schnaufe|atme|atmen)|"
-        r"(?:chume|bechume|krieg\w*|bekomm\w*) (?:fasch |fast |chuum |kaum )?(?:kei|keine) luft|"
+        r"(?:cha|chan|chann|ka|kann)(?:\s+\w+){0,2}\s+(?:nid|nöd|nüt|nicht|chuum|kaum|fasch nid|fast nicht|nümm|nüm|nüme|nümme|nimm|nimme|nicht mehr)\s+(?:meh\s+)?(?:schnuufe|schnaufe|atme|atmen)|"
+        r"(?:chume|bechume|überchume|krieg\w*|bekomm\w*) (?:fasch |fast |chuum |kaum )?(?:kei|keine) luft|"
+        r"(?:chume|bechume|überchume|krieg\w*|bekomm\w*) (?:fasch |fast )?(?:chuum|kaum) (?:no |noch )?luft|"
+        r"h[äe]rzinfarkt|herzinfarkt|hirnschlag|schlaganfall|"
         r"ohnmächtig|umkippt|zämebroche|"
         r"douleur\w* (?:à|dans) la poitrine|du mal à respirer|inconscient|crise cardiaque|urgence|"
         r"dolor\w* al petto|non riesco a respirare|svenut|incosciente|infarto|urgenza", _I)),
