@@ -21,6 +21,7 @@ import streamlit as st
 from app import evaluation, extras, mock
 from core import dialog, intents, pipeline
 from knowledge import store
+from speech import numbers
 
 APP_DIR = Path(__file__).parent
 log = logging.getLogger(__name__)
@@ -51,6 +52,7 @@ AMOUNT_FIX = {
 LABEL_UPLOAD = "Oder Audiodatei hochladen (wav, mp3, m4a)"
 HEARD_NOTE = "Erkannt mit {model} in {seconds} s"
 HEARD_DIGITS = "Zahlwörter in Ziffern umgewandelt"
+HEARD_TERMS = "Fachwörter vereinheitlicht ({terms})"
 VIEW_ASK = "Fragen"
 VIEW_EVAL = "Evaluation"
 LOADING = "Apertus antwortet"
@@ -306,8 +308,11 @@ def model_label(heard: dict[str, Any]) -> str:
 
 def heard_html(heard: dict[str, Any]) -> str:
     parts = [HEARD_NOTE.format(model=model_label(heard), seconds=f"{heard.get('latency_ms', 0) / 1000:.1f}")]
-    if heard.get("text_raw") and heard.get("text_raw") != heard.get("text"):
+    raw = heard.get("text_raw")
+    if raw and numbers.words_to_digits(raw) != raw:
         parts.append(HEARD_DIGITS)
+    if heard.get("terms_fixed"):
+        parts.append(HEARD_TERMS.format(terms=", ".join(dict.fromkeys(heard["terms_fixed"]))))
     return f'<p class="app-heard">{esc(" · ".join(parts))}</p>'
 
 
