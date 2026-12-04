@@ -62,16 +62,20 @@ def cost_share(
     franchise_left = max(franchise - franchise_used, 0.0)
     franchise_part = min(costs, franchise_left)
     above = costs - franchise_part
-    selbstbehalt_part = min(above * SELBSTBEHALT_RATE, max(cap - selbstbehalt_used, 0.0))
+    cap_left = max(cap - selbstbehalt_used, 0.0)
+    selbstbehalt_part = min(above * SELBSTBEHALT_RATE, cap_left)
+    capped = above * SELBSTBEHALT_RATE > cap_left
 
     franchise_part = _chf(franchise_part)
     selbstbehalt_part = _chf(selbstbehalt_part)
     customer = _chf(franchise_part + selbstbehalt_part)
     insurer = _chf(costs - customer)
 
+    # The amount above the Franchise is named so an answer that mentions it can be verified.
+    basis = f"10 % von CHF {_fmt(_chf(above))}" + (f", begrenzt auf CHF {_fmt(_chf(cap_left))}" if capped else "")
     explanation = (
         f"Kosten CHF {_fmt(costs)}: Franchise CHF {_fmt(franchise_part)} + Selbstbehalt CHF "
-        f"{_fmt(selbstbehalt_part)} = Kundenanteil CHF {_fmt(customer)}; Versicherung CHF {_fmt(insurer)}."
+        f"{_fmt(selbstbehalt_part)} ({basis}) = Kundenanteil CHF {_fmt(customer)}; Versicherung CHF {_fmt(insurer)}."
     )
     return {
         "costs": _chf(costs),

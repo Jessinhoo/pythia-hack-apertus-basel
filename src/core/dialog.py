@@ -1,0 +1,349 @@
+"""Multi-turn dialog manager for cost questions (Tech-Bauplan T3).
+
+    text -> intent guard -> [calculation dialog with slots | pipeline.run] -> standard output + session
+
+`core.pipeline.run` answers one question at a time. A cost question ("wie viel
+muss ich zahlen?") usually needs several turns: the caller names the bill, then
+the Franchise, then corrects a number. This module keeps those numbers per
+session and only calls the calculator once they are complete and confirmed.
+
+Rules (deterministic, testable offline):
+
+- The intent guard in `core.intents` runs first on every turn. Personal data,
+  handover and recommendation requests go to `pipeline.run` unchanged; nothing
+  from such a turn is stored in the slots.
+- Numbers are extracted by code (regular expressions), not by the model.
+- Missing slots are asked with exactly ONE question per turn (bill first, then
+  Franchise). What was understood so far is echoed in the same sentence.
+- When all needed slots are filled, the values are read back once
+  ("Ich habe verstanden: ... – stimmt das?"). "Ja" computes; a new number
+  ("nein, 300") overwrites the slot and computes directly, because the caller
+  just said the value explicitly.
+- The amount comes from the calculator tool (`calculate_cost_share` via
+  `tools.registry`); its explanation is the citation, checked by the verifier.
+- Every other turn goes to `pipeline.run` unchanged (RAG with citations); the
+  slots stay, so the caller can return to the calculation.
+
+Sessions live in memory (a dict keyed by session_id): one process, no
+persistence, nothing written to disk. The audit log gets metadata only.
+"""
+
+from __future__ import annotations
+
+import re
+import time
+import uuid
+from dataclasses import dataclass, field
+from typing import Any
+
+from core import intents, model, pipeline
+from core.schemas import Answer, Citation
+from core.verifier import verify
+from tools import calculator, registry
+
+SLOTS = ("franchise", "costs", "franchise_used", "selbstbehalt_used", "person", "language")
+REQUIRED = ("costs", "franchise")  # asked in this order; the others have defaults
+DEFAULTS = {"franchise_used": 0.0, "selbstbehalt_used": 0.0, "person": "adult"}
+MAX_SESSIONS = 1000
+
+_NUM = r"(\d[\d'’]*(?:[.,]\d+)?)"
+_NUMBER = re.compile(_NUM + r"(?!\s*%|[\d'’])")
+_USED = re.compile(
+    r"(?:bereits|schon|déjà)\D{0,40}?" + _NUM + r"\s*(?:franken|chf|fr\.?|francs)?\s*"
+    r"(?:\w+\s+){0,3}?(?:bezahlt|gezahlt|angerechnet|payé|pay[ée]s|comptabilisé)",
+    re.I,
+)
+_FRANCHISE = re.compile(r"franchise\D{0,25}?" + _NUM, re.I)
+_COSTS = re.compile(r"(?:rechnung|facture|kosten|betrag|montant|frais)\D{0,25}?" + _NUM, re.I)
+_CURRENCY = re.compile(_NUM + r"\s*(?:franken|chf|fr\b|fr\.|francs|\.-)", re.I)
+_CHILD = re.compile(r"\b(kind|kinder|kindes|tochter|sohn|enfant|enfants|fille|fils)\b", re.I)
+_ADULT = re.compile(r"\b(erwachsen\w*|adulte?s?)\b", re.I)
+_NO = re.compile(r"^\W*(nein|nö|stimmt nicht|falsch|nicht richtig|non|pas correct|faux)\b", re.I)
+_YES = re.compile(r"^\W*(ja|jawohl|genau|stimmt|richtig|korrekt|passt|oui|exact|exactement|c['’]est ça|d['’]accord)\b", re.I)
+_COST_QUESTION = re.compile(
+    r"(wie ?viel|was muss ich|was zahle ich|was bezahle ich|selber zahlen|selbst zahlen|combien|que dois-je payer|"
+    r"ce que je dois payer)",
+    re.I,
+)
+_COST_TOPIC = re.compile(r"(rechnung|zahlen|bezahlen|kosten|facture|payer|frais)", re.I)
+
+TEXT = {
+    "de": {
+        "ask_costs": "Wie hoch ist der Rechnungsbetrag in Franken?",
+        "ask_franchise": "Welche Franchise haben Sie gewählt?",
+        "understood": "Verstanden: {facts}. ",
+        "confirm": "Ich habe verstanden: {facts} – stimmt das?",
+        "which": "Welchen Wert soll ich korrigieren: die Franchise oder den Rechnungsbetrag?",
+        "bad_franchise": "Eine Franchise von CHF {v} gibt es für {who} nicht (möglich: {allowed}). Welche Franchise haben Sie?",
+        "facts_franchise": "Franchise CHF {v}",
+        "facts_costs": "Rechnung CHF {v}",
+        "facts_used_none": "dieses Jahr noch nichts an die Franchise bezahlt",
+        "facts_used": "dieses Jahr bereits CHF {v} Franchise bezahlt",
+        "facts_sb_used": "bereits CHF {v} Selbstbehalt bezahlt",
+        "adult": "Erwachsene",
+        "child": "Kinder",
+        "facts_child": "Kind",
+        "result": "Sie bezahlen CHF {customer}, die Versicherung CHF {insurer}. {explanation}",
+    },
+    "fr": {
+        "ask_costs": "Quel est le montant de la facture en francs ?",
+        "ask_franchise": "Quelle franchise avez-vous choisie ?",
+        "understood": "D'accord : {facts}. ",
+        "confirm": "J'ai compris : {facts} – est-ce correct ?",
+        "which": "Quelle valeur dois-je corriger : la franchise ou le montant de la facture ?",
+        "bad_franchise": "Une franchise de CHF {v} n'existe pas pour les {who} (possible : {allowed}). Quelle franchise avez-vous ?",
+        "facts_franchise": "franchise CHF {v}",
+        "facts_costs": "facture CHF {v}",
+        "facts_used_none": "rien payé de la franchise cette année",
+        "facts_used": "déjà CHF {v} de franchise payés cette année",
+        "facts_sb_used": "déjà CHF {v} de quote-part payés",
+        "adult": "adultes",
+        "child": "enfants",
+        "facts_child": "enfant",
+        "result": "Vous payez CHF {customer} (franchise CHF {franchise_part} + quote-part CHF {selbstbehalt_part}), "
+                  "l'assurance CHF {insurer}.",
+    },
+}
+
+
+@dataclass
+class Session:
+    session_id: str
+    slots: dict[str, Any] = field(default_factory=dict)
+    calculating: bool = False  # a cost question is in progress
+    awaiting_confirmation: bool = False
+    asked_slot: str | None = None  # slot asked in the previous turn
+    last_filled: str | None = None  # target of an unlabeled correction ("nein, 300")
+
+    def public_slots(self) -> dict[str, Any]:
+        return {name: self.slots.get(name) for name in SLOTS}
+
+
+_SESSIONS: dict[str, Session] = {}
+
+
+def get_session(session_id: str | None = None) -> Session:
+    if session_id and session_id in _SESSIONS:
+        return _SESSIONS[session_id]
+    if len(_SESSIONS) >= MAX_SESSIONS:
+        _SESSIONS.pop(next(iter(_SESSIONS)))  # oldest first: dicts keep insertion order
+    session = Session(session_id or uuid.uuid4().hex[:12])
+    _SESSIONS[session.session_id] = session
+    return session
+
+
+def reset(session_id: str) -> None:
+    _SESSIONS.pop(session_id, None)
+
+
+# --- Extraction -----------------------------------------------------------------
+
+def _to_number(text: str) -> float:
+    return float(text.replace("'", "").replace("’", "").replace(",", "."))
+
+
+def extract(text: str) -> tuple[dict[str, Any], list[float]]:
+    """Return (labelled slot values, unlabelled numbers) found in `text`."""
+    found: dict[str, Any] = {}
+    taken: list[tuple[int, int]] = []
+
+    def free(span: tuple[int, int]) -> bool:
+        return all(span[1] <= a or span[0] >= b for a, b in taken)
+
+    match = _USED.search(text)
+    if match:
+        slot = "selbstbehalt_used" if re.search(r"selbstbehalt|quote-part", match.group(0), re.I) else "franchise_used"
+        found[slot] = _to_number(match.group(1))
+        taken.append(match.span(1))
+    for slot, pattern in (("franchise", _FRANCHISE), ("costs", _COSTS), ("costs", _CURRENCY)):
+        if slot in found:
+            continue
+        for match in pattern.finditer(text):
+            if free(match.span(1)):
+                found[slot] = _to_number(match.group(1))
+                taken.append(match.span(1))
+                break
+    if _CHILD.search(text):
+        found["person"] = "child"
+    elif _ADULT.search(text):
+        found["person"] = "adult"
+    loose = [_to_number(m.group(1)) for m in _NUMBER.finditer(text) if free(m.span(1))]
+    return found, loose
+
+
+def is_cost_question(text: str) -> bool:
+    """A question about one's own amount, with or without numbers (case 8)."""
+    return bool(_COST_QUESTION.search(text) and _COST_TOPIC.search(text))
+
+
+# --- Turn -------------------------------------------------------------------------
+
+def turn(session_id: str | None, text: str, *, small: bool = False) -> dict[str, Any]:
+    """Handle one user turn and return the standard output plus session fields.
+
+    Extra fields: `session_id`, `slots` (current values, None = unknown) and
+    `needs_confirmation` (True while the bot waits for "ja"/"nein").
+    """
+    session = get_session(session_id)
+    intent = intents.classify(text)
+
+    # Guards first: these turns never touch the slots. "Combien dois-je payer ?" asks for an
+    # amount, not for advice, but the rule list on main tags "dois-je" as a recommendation.
+    recommendation = intent == "no_recommendation" and not is_cost_question(text)
+    if intent in intents.FIXED_REPLIES or recommendation:
+        return _with_session(pipeline.run(text, small=small), session)
+
+    language = intents.language(text)
+    if "language" not in session.slots or language == "fr":
+        session.slots["language"] = language
+    language = session.slots["language"]
+
+    found, loose = extract(text)
+    said_yes, said_no = bool(_YES.search(text)) and not _NO.search(text), bool(_NO.search(text))
+    starts = intent == "calculate" or is_cost_question(text) or bool(set(found) & set(REQUIRED))
+    if not session.calculating and not starts:
+        return _with_session(pipeline.run(text, small=small), session)
+    session.calculating = True
+
+    if session.awaiting_confirmation:
+        if found or loose:
+            if not found:
+                found = {session.last_filled or "franchise": loose[0]}
+            _apply(session, found)
+            return _calculate_or_ask(session, language, confirmed=True)
+        if said_yes:
+            return _calculate_or_ask(session, language, confirmed=True)
+        if said_no:
+            return _reply(session, "clarify", TEXT[language]["which"], language, needs_confirmation=True)
+        return _with_session(pipeline.run(text, small=small), session)  # side question, keep the slots
+
+    if not found and loose:
+        target = session.asked_slot or next((s for s in REQUIRED if s not in session.slots), None)
+        if target:
+            found = {target: loose[0]}
+    if not found and session.asked_slot and not starts:
+        return _with_session(pipeline.run(text, small=small), session)  # side question while we wait
+    _apply(session, found)
+    return _calculate_or_ask(session, language, confirmed=False)
+
+
+def _apply(session: Session, found: dict[str, Any]) -> None:
+    for slot, value in found.items():
+        session.slots[slot] = value
+        if slot in REQUIRED or slot in ("franchise_used", "selbstbehalt_used"):
+            session.last_filled = slot
+
+
+def _calculate_or_ask(session: Session, language: str, *, confirmed: bool) -> dict[str, Any]:
+    texts = TEXT[language]
+    person = session.slots.get("person", DEFAULTS["person"])
+    franchise = session.slots.get("franchise")
+    allowed = calculator.ADULT_FRANCHISES if person == "adult" else calculator.CHILD_FRANCHISES
+    if franchise is not None and franchise not in allowed:
+        session.slots.pop("franchise")
+        session.asked_slot, session.awaiting_confirmation = "franchise", False
+        message = texts["bad_franchise"].format(
+            v=_fmt(franchise), who=texts[person], allowed=", ".join(str(a) for a in allowed))
+        return _reply(session, "clarify", message, language)
+
+    missing = next((slot for slot in REQUIRED if slot not in session.slots), None)
+    if missing:
+        session.asked_slot, session.awaiting_confirmation = missing, False
+        known = _facts(session, language, required_only=True)
+        message = (texts["understood"].format(facts=known) if known else "") + texts["ask_" + missing]
+        return _reply(session, "clarify", message, language)
+
+    if not confirmed:
+        session.asked_slot, session.awaiting_confirmation = None, True
+        message = texts["confirm"].format(facts=_facts(session, language))
+        return _reply(session, "clarify", message, language, needs_confirmation=True)
+
+    return _answer(session, language)
+
+
+def _answer(session: Session, language: str) -> dict[str, Any]:
+    started = time.perf_counter()
+    arguments = {"costs": session.slots["costs"], "franchise": session.slots["franchise"]}
+    for slot in ("franchise_used", "selbstbehalt_used", "person"):
+        arguments[slot] = session.slots.get(slot, DEFAULTS[slot])
+    result = registry.execute("calculate_cost_share", arguments)
+    steps = [{"step": 0, "tool": "calculate_cost_share", "arguments": arguments, "ok": result["ok"]}]
+    session.calculating, session.awaiting_confirmation, session.asked_slot = False, False, None
+    if not result["ok"]:
+        answer = Answer(status="error", answer=result["error"], language=language, intent="calculate")
+        return _finish(session, answer, {"passed": False, "checked": 0, "failures": [result["error"]]}, steps, [], started)
+
+    calc = result["result"]
+    explanation = calc["explanation"]
+    # Every amount in the text also appears in the explanation, so the verifier can check it.
+    text = TEXT[language]["result"].format(
+        customer=_fmt(calc["customer_total"]), insurer=_fmt(calc["insurer_total"]), explanation=explanation,
+        franchise_part=_fmt(calc["franchise_part"]), selbstbehalt_part=_fmt(calc["selbstbehalt_part"]))
+    answer = Answer(
+        status="answered",
+        answer=text,
+        citations=[Citation(source=calc["id"], quote=explanation, location="Rechner")],
+        language=language,
+        intent="calculate",
+    )
+    sources = {calc["id"]: explanation}
+    check = verify(answer, sources)
+    if not check.passed:
+        answer.status = "needs_review"
+    return _finish(session, answer, check.to_dict(), steps, sources, started)
+
+
+# --- Output -----------------------------------------------------------------------
+
+def _fmt(value: float) -> str:
+    return f"{float(value):.2f}".removesuffix(".00")
+
+
+def _facts(session: Session, language: str, *, required_only: bool = False) -> str:
+    texts, slots = TEXT[language], session.slots
+    facts = []
+    if "franchise" in slots:
+        facts.append(texts["facts_franchise"].format(v=_fmt(slots["franchise"])))
+    if "costs" in slots:
+        facts.append(texts["facts_costs"].format(v=_fmt(slots["costs"])))
+    if required_only:
+        return ", ".join(facts)
+    used = slots.get("franchise_used", 0)
+    facts.append(texts["facts_used"].format(v=_fmt(used)) if used else texts["facts_used_none"])
+    if slots.get("selbstbehalt_used"):
+        facts.append(texts["facts_sb_used"].format(v=_fmt(slots["selbstbehalt_used"])))
+    if slots.get("person") == "child":
+        facts.append(texts["facts_child"])
+    return ", ".join(facts)
+
+
+def _reply(session: Session, status: str, message: str, language: str, *, needs_confirmation: bool = False) -> dict[str, Any]:
+    answer = Answer(status=status, answer=message, language=language, intent="calculate")
+    output = _finish(session, answer, {"passed": True, "checked": 0, "failures": []}, [], {}, time.perf_counter())
+    output["needs_confirmation"] = needs_confirmation
+    return output
+
+
+def _finish(session: Session, answer: Answer, verification: dict[str, Any], steps: list[dict[str, Any]],
+            sources: Any, started: float) -> dict[str, Any]:
+    output = {
+        **answer.to_dict(),
+        "verification": verification,
+        "meta": {
+            "run_id": uuid.uuid4().hex[:12],
+            "backend": model.mode(),
+            "model": "none (rule)",
+            "tool_mode": pipeline.tool_mode(),
+            "steps": steps,
+            "latency_ms": round((time.perf_counter() - started) * 1000),
+        },
+    }
+    pipeline._audit(pipeline.audit_record(output, sources))  # metadata only, no slots
+    return _with_session(output, session)
+
+
+def _with_session(output: dict[str, Any], session: Session) -> dict[str, Any]:
+    output["session_id"] = session.session_id
+    output["slots"] = session.public_slots()
+    output.setdefault("needs_confirmation", session.awaiting_confirmation and output.get("status") == "clarify")
+    return output

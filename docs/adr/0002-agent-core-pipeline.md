@@ -24,7 +24,7 @@ ran without a key via mock or a local model.
   `local` (LM Studio/vLLM, 8B) and `mock` (offline, deterministic).
 - Two tool modes: native tool calling, and a JSON action protocol as fallback,
   because tool calling on the event endpoint is not yet tested (HA15).
-- Every run is appended to a local audit log (`logs/`, gitignored).
+- Every run is appended to a local audit log (`logs/`, gitignored). Since T3 (ADR 0006) it holds metadata only, no question or answer text.
 - No new dependencies (stdlib + requests + python-dotenv); tests use `unittest`.
 
 ## Rejected alternative(s)
