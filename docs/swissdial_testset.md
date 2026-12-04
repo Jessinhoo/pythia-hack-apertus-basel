@@ -164,26 +164,38 @@ Flix as digits. Against the digit reference gcoli therefore looks worse, against
 the baseline does: the WER would measure the number style, not the recognition. `wer_no_numbers` only
 counts the 136 sentences without a number, where the style cannot matter.
 
-### Winner (rule set by Tim, 04.12.2026)
+### Winner: Flix (decision Tim, 04.12.2026)
 
-Rule: lowest WER without numbers wins; if two systems are less than 1.5 points apart, the faster one wins;
-more than 10 s per sentence is out for the live demo.
+The rule agreed first: lowest WER without numbers wins; if two systems are less than 1.5 points apart, the
+faster one wins; more than 10 s per sentence is out for the live demo.
 
-- Flix 25.25 % vs. gcoli 26.73 % (408 vs. 432 errors on 1,616 words): **1.48 points**, just below 1.5.
-- gcoli is faster (4.2 s vs. 6.3 s per short sentence; on the longer CSS audios about 8.5 s vs. 13–17 s,
-  measured while another job ran).
-- **Winner: gcoli** (`STT_MODEL_DE`, local `.env`). French, Italian and English stay on `STT_MODEL`.
-- Licences: baseline MIT, gcoli MIT (base model, data i4ds/SPC and weights), Flix weights Apache-2.0 but
-  trained on SRF and PlaySuisse material under Art. 24d URG (research exception), questionable for a CSS
-  product. The licence also speaks for gcoli.
+- Flix 25.25 % vs. gcoli 26.73 % (408 vs. 432 errors on 1,616 words): **1.48 points**, just below 1.5,
+  so the rule alone would pick the faster gcoli (4.2 s vs. 6.3 s per sentence).
+- That is a coin toss at the threshold: 24 words on one speaker per dialect. Tim therefore decided for the
+  model that is best all round: **Flix** (`STT_MODEL_DE`, local `.env`). French, Italian and English stay
+  on `STT_MODEL`.
 
-What speaks against the decision, and is not part of the rule:
+Why Flix all round:
 
-- On the 64 sentences **with** numbers, gcoli + digits finds 91 of 104 reference numbers, Flix 102 of 104
-  (WER 27.9 % vs. 19.4 %). gcoli turns some thousands into "fünfundzwanzig null" (25'000) or
-  "einhausein" (1000 in CSS case 09); no post-processing can repair that. Amounts are what this bot
-  computes with, so the read-back of spoken amounts (`core.dialog`, below) matters more with gcoli.
-- The 1.48-point gap is 24 words on one speaker per dialect: not a significant difference either way.
+- Lowest WER without numbers (25.2 % vs. 26.7 % gcoli, 29.8 % baseline) and in Basel, Innerschweiz and Wallis.
+- All 200 sentences after number words -> digits: 23.6 % vs. 27.4 % (gcoli).
+- On the 64 sentences **with** numbers Flix finds 102 of 104 reference numbers, gcoli + digits 91
+  (WER 19.4 % vs. 27.9 %). gcoli turns some thousands into "fünfundzwanzig null" (25'000) or
+  "einhausein" (1000 in CSS case 09), which no post-processing can repair. Amounts are what this bot
+  computes with.
+- 6.2–6.3 s per SwissDial sentence (about 5 s of audio), below the 10 s limit.
+
+Rejected: **gcoli** (MIT, about 2 s faster per sentence, but weaker on numbers) and the **baseline**
+(3 to 9 points worse per dialect).
+
+Risks to disclose and to watch:
+
+- **Licence:** Flix weights are Apache-2.0, but the model was trained on SRF and PlaySuisse material
+  under Art. 24d URG (research exception). Fine for the hackathon, questionable for a CSS product; the
+  technical report says so. gcoli (MIT throughout) is the drop-in alternative: one line in `.env`.
+- **Latency on the CSS audios:** they are 14–28 s long. With another job on the CPU Flix needed 12–18 s
+  per audio (gcoli about 8.5 s under the same load); the answer comes on top. Measure again on the demo
+  machine without load before the jury tests.
 
 ### Number words -> digits (`speech.numbers`)
 
@@ -191,7 +203,8 @@ What speaks against the decision, and is not part of the rule:
 (`text`; the model's own output stays in `text_raw`): "dreihundert" -> 300, "zweitausendfünfhundert" -> 2500,
 Swiss forms "drüühundert", "föifhundert", "zwöitusig", "einezwänzg"; "drei Komma fünf" -> "3,5";
 "Stutz" -> "Franken". "ein", "eine", "eis" and "zäh" alone stay words. With it `core.verifier.numbers()`
-and `core.dialog.extract()` read amounts from gcoli transcripts. On set B it costs 0.5 points on the
+and `core.dialog.extract()` read amounts from gcoli transcripts; for Flix, which writes digits, it only
+catches the exceptions. On set B it costs 0.5 points on the
 sentences without numbers (small numbers like "zwei" are words in some references) and saves 3.8 points
 on all sentences (31.2 % -> 27.4 %).
 
@@ -204,8 +217,9 @@ question field and waits for "Fragen". Interface: `docs/schnittstellen.md`.
 
 ### Set A (CSS audios): draft transcripts
 
-`src/data/raw/set_a/ENTWURF_set_a_transcripts.md` (gitignored) holds gcoli transcripts of the 10 CSS audios,
-marked as draft. They are a listening aid, not gold: `data/*.txt` asks for the Swiss German wording, and a
+`src/data/raw/set_a/ENTWURF_set_a_transcripts.md` (gitignored) holds Flix transcripts of the 10 CSS audios
+(French ones by `STT_MODEL`), marked as draft; the earlier gcoli drafts are kept in `src/data/raw/set_a_gcoli/`.
+They are a listening aid, not gold: `data/*.txt` asks for the Swiss German wording, and a
 person must check every line against the audio first. The WER on set A is computed only after that.
 
 The baseline is the local copy of `deepdml/faster-whisper-large-v3-turbo-ct2` (same SHA-256 of
@@ -315,7 +329,7 @@ Weak spots found (product, not fixed here):
 
 - [x] Step 1: four dialects and JSON unpacked, nothing of it in git
 - [x] Step 2: manifest with 4 × 50 sentences
-- [x] Step 3: WER per dialect for baseline, gcoli and Flix in `swissdial_results.csv`; winner gcoli (rule above)
+- [x] Step 3: WER per dialect for baseline, gcoli and Flix in `swissdial_results.csv`; winner Flix (decision Tim, rule gave gcoli at 1.48 points)
 - [x] Step 4: `synthetic.jsonl` with 100 questions, amounts from the calculator
 - [ ] Step 5: dialect versions, sample checked
 - [x] ~~Step 6: audio generated~~ dropped on 04.12.2026: set C is text only
