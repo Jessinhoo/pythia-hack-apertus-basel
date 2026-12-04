@@ -74,14 +74,15 @@ _RECOMMEND = (
 
 _CALC_WORDS = (
     "franchise", "selbstbehalt", "rechnung", "zahlen", "bezahlen", "kosten", "übernimmt",
+    "rächnig", "rechnig", "zahle", "choschte",  # Swiss German
     "quote-part", "facture", "payer", "coûte", "rembourse",
     "franchigia", "fattura", "pagare", "costi", "aliquota", "partecipazione",
 )
 _AMOUNT = re.compile(
-    r"\d[\d'’]*(?:[.,]\d+)?\s*(?:franken|fr\.|chf|francs|franchi)|chf\s*\d", re.I
+    r"\d[\d'’]*(?:[.,]\d+)?\s*(?:franken|fr\.|chf|francs|franchi|stutz|stütz|fränkli)|chf\s*\d", re.I
 )
 _MY_COSTS = re.compile(
-    r"wie ?viel (?:ich|muss ich|müsste ich)|was (?:ich|muss ich) (?:davon )?(?:selber |selbst )?(?:be)?zahlen"
+    r"wie ?viel (?:ich|muss ich|müsste ich|mues(?:s)? ich|muess ich|zahl)|was (?:ich|muss ich) (?:davon )?(?:selber |selbst )?(?:be)?zahlen"
     r"|combien (?:je dois|dois-je|je vais) payer"
     r"|quanto (?:devo|dovrei|pago|mi tocca)",
     re.I,

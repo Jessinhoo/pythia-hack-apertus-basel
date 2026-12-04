@@ -56,6 +56,7 @@ ABSTAIN_HINT = (
 SEARCHED = "Durchsucht"
 MOCK_TAG = "Mock"
 LIVE_TAG = "Apertus"
+CODE_TAG = "Rechner"  # answer computed and worded in code, no model wording
 VERIFIED = "Zitate geprüft"
 REVIEW_LABEL = "Nicht bestätigt"
 REVIEW_TEXT = "Mindestens ein Zitat steht so nicht in den Quellen. Bitte prüfen Sie die Antwort."
@@ -177,7 +178,12 @@ def answer_html(result: dict[str, Any]) -> str:
     Only `answered` is shown as confirmed; `needs_review` carries a warning."""
     meta = result.get("meta", {})
     seconds = f"{meta.get('latency_ms', 0) / 1000:.1f} s"
-    tag = MOCK_TAG if meta.get("backend") == "mock" else f"{LIVE_TAG} · {seconds}"
+    if meta.get("backend") == "mock":
+        tag = MOCK_TAG
+    elif meta.get("answer_source") == "code":
+        tag = f"{CODE_TAG} · {seconds}"  # be honest: Apertus did not write this answer
+    else:
+        tag = f"{LIVE_TAG} · {seconds}"
     if result["status"] == "answered":
         tag += f" · {VERIFIED}"
     elif result["status"] == "abstained" and result.get("intent") == "off_topic":

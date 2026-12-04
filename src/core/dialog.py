@@ -402,6 +402,7 @@ def _finish(session: Session, answer: Answer, verification: dict[str, Any], step
             "run_id": uuid.uuid4().hex[:12],
             "backend": model.mode(),
             "model": "none (rule)",
+            "answer_source": "code",
             "tool_mode": pipeline.tool_mode(),
             "steps": steps,
             "latency_ms": round((time.perf_counter() - started) * 1000),

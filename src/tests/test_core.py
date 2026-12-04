@@ -217,13 +217,14 @@ class PipelineGuardTest(unittest.TestCase):
         final = {"role": "assistant", "content": json.dumps({
             "action": "final", "status": "answered", "answer": explanation,
             "citations": [{"source": "calc#1000-300-0-0", "quote": explanation}], "language": "de"})}
-        # All inputs in the question: the code computes before any model call.
+        # Apertus is asked first; it computed itself, so the code computes with the stated inputs.
         with mock.patch("core.model.chat", side_effect=[own]) as chat:
             result = pipeline.run(question)
-        self.assertEqual(chat.call_count, 0)
+        self.assertEqual(chat.call_count, 1)
         self.assertEqual(result["status"], "answered", result)
         self.assertIn("Sie bezahlen CHF 370", result["answer"])
         self.assertTrue(result["verification"]["passed"])
+        self.assertEqual(result["meta"]["answer_source"], "code")
         self.assertTrue(any(s.get("step") == "code" for s in result["meta"]["steps"]))
         # Inputs not readable by code ("tiefste Stufe"): one nudge, the model calls the tool.
         vague = "Ich habe eine Rechnung über 1000 Franken und die tiefste Franchise. Wie viel zahle ich?"
@@ -299,14 +300,46 @@ class DirectCalculationTest(unittest.TestCase):
         self.assertIn("1400", result["answer"])
         self.assertIn("franchise", result["answer"])
 
-    def test_french_hospital_case_computed_without_model(self):
+    def test_french_hospital_case_falls_back_to_code_when_endpoint_fails(self):
         question = "Je suis resté deux jours à l'hôpital, facture de 2000 francs, franchise 1500. Combien dois-je payer ?"
-        with mock.patch("core.model.chat") as chat:
+        with mock.patch("core.model.chat", side_effect=ConnectionError("endpoint down")):
             result = pipeline.run(question)
-        self.assertEqual(chat.call_count, 0)
         self.assertEqual(result["status"], "answered", result)
         self.assertTrue(result["verification"]["passed"])
         self.assertIn("1580", result["answer"].replace("'", ""))
+        self.assertEqual(result["meta"]["answer_source"], "code")
+
+    def _calc_then_final(self, arguments, costs, franchise, days):
+        calc = {"role": "assistant", "content": None, "tool_calls": [{"id": "c9", "type": "function", "function": {
+            "name": "calculate_cost_share", "arguments": json.dumps(arguments)}}]}
+        explanation = cost_share(costs, franchise, hospital_days=days)["explanation"]
+        source = "calc#" + "-".join(str(arguments.get(k, 0)) for k in ("costs", "franchise", "franchise_used", "selbstbehalt_used"))
+        if arguments.get("hospital_days"):
+            source += f"-h{arguments['hospital_days']}"
+        final = {"role": "assistant", "content": json.dumps({
+            "action": "final", "status": "answered", "answer": "Laut Rechner: " + explanation,
+            "citations": [{"source": source, "quote": explanation}], "language": "de"})}
+        return [calc, final]
+
+    def test_apertus_calls_calculator_and_writes_answer(self):
+        question = "Ich war 3 Tage im Spital, die Rechnung beträgt 2000 Franken, meine Franchise ist 300. Wie viel zahle ich?"
+        replies = self._calc_then_final({"costs": 2000, "franchise": 300, "hospital_days": 3}, 2000, 300, 3)
+        with mock.patch("core.model.chat", side_effect=replies) as chat:
+            result = pipeline.run(question)
+        self.assertEqual(chat.call_count, 2)
+        self.assertEqual(result["status"], "answered", result)
+        self.assertEqual(result["meta"]["answer_source"], "model")
+        self.assertTrue(result["answer"].startswith("Laut Rechner"))
+        self.assertIn("515", result["answer"])
+
+    def test_apertus_dropping_hospital_days_falls_back_to_code(self):
+        question = "Ich war 3 Tage im Spital, die Rechnung beträgt 2000 Franken, meine Franchise ist 300. Wie viel zahle ich?"
+        replies = self._calc_then_final({"costs": 2000, "franchise": 300}, 2000, 300, 0)
+        with mock.patch("core.model.chat", side_effect=replies):
+            result = pipeline.run(question)
+        self.assertEqual(result["meta"]["answer_source"], "code")
+        self.assertIn("515", result["answer"])
+        self.assertTrue(any(s.get("calc_mismatch") for s in result["meta"]["steps"]))
 
 
 class FrenchAmountTest(unittest.TestCase):
