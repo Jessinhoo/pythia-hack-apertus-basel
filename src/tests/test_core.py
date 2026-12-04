@@ -217,10 +217,10 @@ class PipelineGuardTest(unittest.TestCase):
         final = {"role": "assistant", "content": json.dumps({
             "action": "final", "status": "answered", "answer": explanation,
             "citations": [{"source": "calc#1000-300-0-0", "quote": explanation}], "language": "de"})}
-        # All inputs in the question: the code computes, no second model call.
+        # All inputs in the question: the code computes before any model call.
         with mock.patch("core.model.chat", side_effect=[own]) as chat:
             result = pipeline.run(question)
-        self.assertEqual(chat.call_count, 1)
+        self.assertEqual(chat.call_count, 0)
         self.assertEqual(result["status"], "answered", result)
         self.assertIn("Sie bezahlen CHF 370", result["answer"])
         self.assertTrue(result["verification"]["passed"])
@@ -287,6 +287,26 @@ class PipelineGuardTest(unittest.TestCase):
             result = pipeline.run("Selbstbehalt?")
         self.assertEqual(result["status"], "error")
         self.assertIn("endpoint down", result["answer"])
+
+
+class DirectCalculationTest(unittest.TestCase):
+    def test_invalid_franchise_is_asked_back_without_model(self):
+        question = "Je suis resté deux jours à l'hôpital, facture de 2000 francs, franchise 1400. Combien dois-je payer ?"
+        with mock.patch("core.model.chat") as chat:
+            result = pipeline.run(question)
+        self.assertEqual(chat.call_count, 0)
+        self.assertEqual(result["status"], "clarify")
+        self.assertIn("1400", result["answer"])
+        self.assertIn("franchise", result["answer"])
+
+    def test_french_hospital_case_computed_without_model(self):
+        question = "Je suis resté deux jours à l'hôpital, facture de 2000 francs, franchise 1500. Combien dois-je payer ?"
+        with mock.patch("core.model.chat") as chat:
+            result = pipeline.run(question)
+        self.assertEqual(chat.call_count, 0)
+        self.assertEqual(result["status"], "answered", result)
+        self.assertTrue(result["verification"]["passed"])
+        self.assertIn("1580", result["answer"].replace("'", ""))
 
 
 if __name__ == "__main__":
