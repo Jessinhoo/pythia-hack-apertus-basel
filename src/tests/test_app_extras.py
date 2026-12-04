@@ -84,6 +84,24 @@ class CostSplitTest(unittest.TestCase):
         self.assertIn(extras.chf(calc["customer_total"]), lines[-1])
         self.assertIn("<details", extras.steps_html(calc))
 
+    def test_labels_follow_the_language(self):
+        from tools.calculator import cost_share
+
+        calc = cost_share(1000, 300)
+        for language, you, insurer, summary in (
+            ("fr", "Vous payez", "Assurance", "Voici mon calcul"),
+            ("it", "Lei paga", "Assicurazione", "Ecco il mio calcolo"),
+            ("de", "Sie zahlen", "Versicherung", "So rechne ich"),
+        ):
+            with self.subTest(language=language):
+                bar = extras.cost_bar_html(calc, language)
+                self.assertIn(you, bar)
+                self.assertIn(insurer, bar)
+                details = extras.steps_html(calc, language)
+                self.assertIn(summary, details)
+                self.assertIn("CHF 370", extras.steps(calc, language)[-1])
+        self.assertIn("Sie zahlen", extras.cost_bar_html(calc, "xx"))  # unknown language: German
+
     def test_chf_format(self):
         self.assertEqual(extras.chf(1234.5), "CHF 1'234.50")
         self.assertEqual(extras.chf(300), "CHF 300")

@@ -262,7 +262,8 @@ def calculation_html(result: dict[str, Any]) -> str:
     calc = extras.calculation(result)
     if calc is None:
         return ""
-    return f'<div class="app-calc">{extras.cost_bar_html(calc)}{extras.steps_html(calc)}</div>'
+    language = result.get("language", "de")
+    return f'<div class="app-calc">{extras.cost_bar_html(calc, language)}{extras.steps_html(calc, language)}</div>'
 
 
 def _warm_up() -> None:
