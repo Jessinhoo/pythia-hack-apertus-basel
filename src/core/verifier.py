@@ -16,6 +16,7 @@ human can look at it, but it is never presented as verified.
 
 from __future__ import annotations
 
+import difflib
 import re
 from dataclasses import dataclass, field
 
@@ -92,6 +93,9 @@ def _quoted(quote: str, chunk: str) -> bool:
 # Statements that an exception applies ("die Franchise gilt nicht für Notfälle", Jack's live test
 # 04.12.). Such a sentence changes what the caller pays; it must stand in a cited source, else the
 # answer is not shown as checked. The keyword itself has to appear in the cited text.
+# A year the model adds on its own (holdout H12: "das Jahr 2024" for a question without a year).
+_YEAR = re.compile(r"(?<![\d'’.,])(?:19[89]\d|20[0-3]\d)(?![\d'’]|[.,]\d)")
+
 _EXCEPTION = re.compile(
     r"gilt nicht|gelten nicht|entfällt|entfallen|keinen? franchise|ohne franchise|keinen? selbstbehalt|keine kostenbeteiligung|ohne selbstbehalt|"
     r"kostenlos|gratis|vollständig übernommen|übernimmt (?:die )?(?:gesamten|ganzen|vollen|alle) kosten|ausgenommen|"
@@ -105,6 +109,37 @@ _EXCEPTION = re.compile(
 def _unsupported_exceptions(answer_text: str, cited: str) -> list[str]:
     cited_low = cited.lower()
     return sorted({m.group(0).lower() for m in _EXCEPTION.finditer(answer_text) if m.group(0).lower() not in cited_low})
+
+
+_SENTENCE = re.compile(r"(?<=[.!?:])\s+|\n+")
+
+
+def snap_quotes(answer: Answer, sources: dict[str, str], threshold: float = 0.9) -> list[str]:
+    """Replace a near-verbatim quote by the source sentence it paraphrases; return the snapped sources.
+
+    Apertus sometimes changes one word when quoting the official texts (holdout 04.12.: "Die
+    Beteiligung" for "Diese Beteiligung"). Only a quote that matches a run of 1 to 3 source
+    sentences with a similarity of at least `threshold` is replaced, by the exact source text;
+    everything else is left alone and fails `verify` as before. The answer text is never changed.
+    """
+    snapped = []
+    for citation in answer.citations:
+        chunk = sources.get(citation.source)
+        if not chunk or not citation.quote or _quoted(_normalise(citation.quote), _normalise(chunk)):
+            continue
+        sentences = [x.strip(" *#-") for x in _SENTENCE.split(chunk) if x.strip(" *#-")]
+        target = _normalise(citation.quote)
+        best, best_ratio = None, 0.0
+        for i in range(len(sentences)):
+            for n in (1, 2, 3):
+                candidate = " ".join(sentences[i:i + n])
+                ratio = difflib.SequenceMatcher(None, target, _normalise(candidate)).ratio()
+                if ratio > best_ratio:
+                    best, best_ratio = candidate, ratio
+        if best is not None and best_ratio >= threshold and _quoted(_normalise(best), _normalise(chunk)):
+            citation.quote = best
+            snapped.append(citation.source)
+    return snapped
 
 
 def verify(answer: Answer, sources: dict[str, str], question: str = "") -> Verification:
@@ -133,6 +168,9 @@ def verify(answer: Answer, sources: dict[str, str], question: str = "") -> Verif
         cited = " ".join(sources.get(c.source, "") for c in answer.citations)
         for amount in sorted(amounts(answer.answer) - numbers(cited) - numbers(question)):
             failures.append(f"amount CHF {amount:g} not found in cited sources")
+        money = {f"{a:g}" for a in amounts(answer.answer)}  # "Franchise CHF 2000" is an amount, not a year
+        for year in sorted(set(_YEAR.findall(answer.answer)) - set(_YEAR.findall(cited + " " + question)) - money):
+            failures.append(f"year {year} not found in question or cited sources")
         for claim in _unsupported_exceptions(answer.answer, cited):
             failures.append(f"exception '{claim}' not found in cited sources")
 
