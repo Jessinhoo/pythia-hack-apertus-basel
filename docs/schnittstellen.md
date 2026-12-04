@@ -44,13 +44,17 @@ What the pipeline returns for every request (core -> frontend / eval / audit log
   "citations": [{"source": "sample_de.md#2", "quote": "verbatim text", "location": "Selbstbehalt"}],
   "language": "de",
   "verification": {"passed": true, "checked": 1, "failures": []},
-  "meta": {"run_id": "…", "backend": "remote | local | mock", "model": "…",
+  "meta": {"run_id": "…", "backend": "remote | local | mock", "model": "…", "answer_source": "model | code",
            "tool_mode": "native | json", "steps": [{"step": 0, "tool": "search_knowledge", "arguments": "…", "ok": true}],
            "latency_ms": 1234}
 }
 ```
 
 - **Required fields:** all top-level fields are always present.
+- **`meta.answer_source`:** `model` when Apertus wrote the answer (for cost questions it reads the amounts
+  and calls `calculate_cost_share`, the code computes). `code` when the wording comes from code: guarded intents,
+  an illegal Franchise asked back, or the calculator fallback (Apertus computed itself, used other inputs than
+  the question states, or the endpoint failed). The frontend labels `code` answers "Rechner", not "Apertus".
 - **Status meaning:**
   - `answered`: model answered and the verifier confirmed every quote.
   - `abstained`: sources did not contain the answer; nothing is claimed.

@@ -146,7 +146,10 @@ CALC_NUDGE = (
 
 def _calculate_in_code(question: str, language: str, sources: dict[str, str],
                        trace: list[dict[str, Any]]) -> Answer | None:
-    """Run the calculator with the numbers the user stated, when the model computed itself.
+    """Fallback: run the calculator with the numbers the user stated (regex, not the model).
+
+    Used only when Apertus did not deliver a usable calculation: it computed itself,
+    used other inputs than the question states, or the endpoint failed.
 
     Seen with hosted Apertus 70B: "Rechnung 1200, Franchise 500" answered with the right
     amounts but without the tool, even after a nudge. The numbers come from the question
@@ -177,6 +180,61 @@ def _calculate_in_code(question: str, language: str, sources: dict[str, str],
     return Answer(status="answered", answer=dialog.result_text(calc, language),
                   citations=[Citation(source=calc["id"], quote=calc["explanation"], location="Rechner")],
                   language=language)
+
+
+def _bad_franchise(question: str, language: str, trace: list[dict[str, Any]]) -> Answer | None:
+    """Ask back in code when the stated Franchise is not a legal level (no model round trip)."""
+    from core import dialog  # local import: dialog imports pipeline
+    from tools import calculator
+
+    arguments = dialog.calculator_arguments(question)
+    if arguments is None:
+        return None
+    allowed = calculator.ADULT_FRANCHISES if arguments.get("person", "adult") == "adult" else calculator.CHILD_FRANCHISES
+    if arguments["franchise"] in allowed:
+        return None
+    texts = dialog.TEXT[language]
+    trace.append({"step": "code", "tool": "calculate_cost_share", "arguments": arguments, "ok": False,
+                  "blocked": ["franchise"]})
+    return Answer(status="clarify", language=language, answer=texts["bad_franchise"].format(
+        v=dialog._fmt(arguments["franchise"]), who=texts[arguments.get("person", "adult")],
+        allowed=", ".join(str(a) for a in allowed)))
+
+
+# Values the calculator assumes when an argument is left out (tools/calculator.py).
+CALC_DEFAULTS: dict[str, Any] = {"franchise_used": 0, "selbstbehalt_used": 0, "hospital_days": 0, "person": "adult"}
+
+
+def _same_value(a: Any, b: Any) -> bool:
+    try:
+        return float(a) == float(b)
+    except (TypeError, ValueError):
+        return str(a).strip().lower() == str(b).strip().lower()
+
+
+def _model_calc_matches(question: str, calls: list[dict[str, Any]]) -> bool:
+    """True if Apertus's last calculator call used every input the code reads from the question.
+
+    Seen risk: the model drops hospital_days and the Spitalbeitrag goes missing. The
+    code (regex) is the cross-check, not the source: if it reads nothing, the model's
+    call stands.
+    """
+    from core import dialog  # local import: dialog imports pipeline
+
+    stated = dialog.calculator_arguments(question)
+    if stated is None or not calls:
+        return True
+    used = calls[-1]
+    return all(_same_value(used.get(key, CALC_DEFAULTS.get(key)), value) for key, value in stated.items())
+
+
+def _parse_arguments(arguments: Any) -> dict[str, Any]:
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments or "{}")
+        except json.JSONDecodeError:
+            return {}
+    return arguments if isinstance(arguments, dict) else {}
 
 
 AMOUNT_REPAIR = (
@@ -294,15 +352,23 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
     amounts_repaired = False
     answer: Answer | None = None
     error: str | None = None
+    calc_calls: list[dict[str, Any]] = []  # arguments of every calculator call Apertus made
+    answer_source = "model"  # "code" when the final wording comes from the rule fallback
     if intent == "calculate":
-        # Bill and Franchise stated in the question: compute in code before any model call.
-        # Deterministic and ~1 s instead of 10 to 20 s on hosted 70B, which also tended to
-        # skip the calculator and compute (wrongly) itself.
-        answer = _calculate_in_code(question, language, sources, trace)
+        # Apertus reads the amounts and calls the calculator itself (purposeful use of the model);
+        # the code computes. Only an illegal Franchise level is asked back before any model call.
+        answer = _bad_franchise(question, language, trace)
+        if answer is not None:
+            answer_source = "code"
 
     try:
         for step in range(0 if answer is not None else max_steps + MAX_FORMAT_RETRIES + 1):
-            reply = model.chat(messages, tools=registry.specs() if native else None, small=small, temperature=0)
+            extra: dict[str, Any] = {}
+            if native and intent == "calculate" and not calc_calls and step == 0:
+                # Seen with hosted Apertus 70B: without this it computed itself instead of calling
+                # the calculator. Forced, it reads the inputs (incl. hospital days) in about 1 s.
+                extra["tool_choice"] = {"type": "function", "function": {"name": "calculate_cost_share"}}
+            reply = model.chat(messages, tools=registry.specs() if native else None, small=small, temperature=0, **extra)
             tool_calls = reply.get("tool_calls") or []
 
             if tool_calls:
@@ -312,9 +378,11 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
                     missing = _invented_inputs(name, call["function"].get("arguments", "{}"), question)
                     if missing:
                         trace.append({"step": step, "tool": name, "ok": False, "blocked": missing})
-                        answer = _ask_for(missing, language)
+                        answer, answer_source = _ask_for(missing, language), "code"
                         break
                     result = registry.execute(name, call["function"].get("arguments", "{}"))
+                    if name == "calculate_cost_share":
+                        calc_calls.append(_parse_arguments(call["function"].get("arguments", "{}")))
                     _collect_sources(result, sources)
                     trace.append({"step": step, "tool": name, "arguments": call["function"].get("arguments"), "ok": result["ok"]})
                     messages.append({"role": "tool", "tool_call_id": call.get("id", ""), "content": json.dumps(result, ensure_ascii=False)})
@@ -331,9 +399,11 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
                     missing = _invented_inputs(name, data.get("arguments", {}), question)
                     if missing:
                         trace.append({"step": step, "tool": name, "ok": False, "blocked": missing})
-                        answer = _ask_for(missing, language)
+                        answer, answer_source = _ask_for(missing, language), "code"
                         break
                     result = registry.execute(name, data.get("arguments", {}))
+                    if name == "calculate_cost_share":
+                        calc_calls.append(_parse_arguments(data.get("arguments", {})))
                     _collect_sources(result, sources)
                     trace.append({"step": step, "tool": name, "arguments": data.get("arguments"), "ok": result["ok"]})
                     messages.append({"role": "user", "content": "TOOL_RESULT " + json.dumps(result, ensure_ascii=False)})
@@ -344,7 +414,7 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
                     # All inputs stated in the question: compute in code, no extra model call.
                     in_code = _calculate_in_code(question, language, sources, trace)
                     if in_code is not None:
-                        answer = in_code
+                        answer, answer_source = in_code, "code"
                         break
                 if _needs_calculator(intent, answer, sources) and not calc_nudged:
                     calc_nudged = True
@@ -377,6 +447,16 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
     except Exception as exc:  # noqa: BLE001 - model/network errors become an `error` result, not a crash
         error = f"{type(exc).__name__}: {exc}"
 
+    if intent == "calculate" and answer_source == "model":
+        if answer is None or answer.status == "error" or not _model_calc_matches(question, calc_calls):
+            # Endpoint failed, or Apertus used other inputs than the question states
+            # (e.g. dropped the hospital days): the code computes with the stated numbers.
+            if calc_calls:
+                trace.append({"step": "code", "calc_mismatch": True})
+            in_code = _calculate_in_code(question, language, sources, trace)
+            if in_code is not None:
+                answer, answer_source, error = in_code, "code", None
+
     if answer is None:
         answer = Answer(status="error", answer=error or "unknown error", citations=[], language=language)
         verification = {"passed": False, "checked": 0, "failures": [answer.answer]}
@@ -395,6 +475,7 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
             "run_id": run_id,
             "backend": model.mode(),
             "model": _safe_model_name(small),
+            "answer_source": answer_source,
             "tool_mode": mode,
             "steps": trace,
             "latency_ms": round((time.perf_counter() - started) * 1000),
@@ -422,6 +503,7 @@ def _fixed(question: str, intent: str, language: str, run_id: str, started: floa
             "run_id": run_id,
             "backend": model.mode(),
             "model": "none (rule)",
+            "answer_source": "code",
             "tool_mode": tool_mode(),
             "steps": [],
             "latency_ms": round((time.perf_counter() - started) * 1000),
