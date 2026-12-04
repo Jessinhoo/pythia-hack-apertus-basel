@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Pitch Deck · Team Pythia · Hack Apertus Basel 2026</title>
+<!--
+  10-slide pitch deck (audit A19), styled after the app's design tokens (src/app/tokens.css, myCSS look).
+  All numbers and names live in DECK below: change them there, then export the PDF:
+      node docs/pitch/export.js            -> Pythia_Pitch.pdf in the repo root
+  Rule from the deck draft: only measured numbers; assumptions carry the word «Annahme».
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Mulish:wght@300;500;700&display=swap" rel="stylesheet">
+<script>
+const DECK = {
+  product: "Pythia",                       // team decision pending: Pythia, Frag d'CSS or Lotse (A22)
+  team: "Team Pythia: Jack, Tim, Jessey",
+  event: "Hack Apertus Basel 2026 · Challenge CSS",
+  liveUrl: "",                              // public address once hosting is decided (A01); empty = placeholder box
+  qrImage: "",                              // optional QR code image next to this file, e.g. "qr.png" (qrencode -o qr.png URL)
+  repoUrl: "github.com/Jessinhoo/pythia-hack-apertus-basel",
+  numbersAsOf: "Eval-Lauf vom 04.12.2026 (PR #80), wird nach dem Neulauf mit Flix ersetzt",
+
+  // Slide 5: Pythia vs. plain Apertus, 20 new questions, 3 runs each
+  evalScore: ["0.975", "0.61"], evalScoreByHand: "0.933",
+  evalAmounts: [86, 5], evalSources: [100, 0],
+  evalSetup: "20 neue Fragen (Holdout), je 3 Läufe, Text. Gesamtwert nach Regeln; von Hand nachgelesen: 0.933.",
+  sttLine: "Spracheingabe Mundart (18 ElevenLabs-Audios, 6 Dialekte, Flix): Beträge 18 von 18 richtig, Sinn in 16 von 18 erhalten",
+
+  // Slide 6: frontier benchmark (src/eval/frontier_benchmark.md), no tools, same prompt, 180 answers
+  apertusSeconds: "2.5–3.5 s", claudeSeconds: "7.5–8.8 s",
+  apertusAmounts: "0 %", claudeAmounts: "95–100 %",
+
+  // Slide 7: how the jury reaches the demo today (A01, A18)
+  demoAccess: "Zugang für die Jury: vorübergehend über einen Tunnel (Cloudflare, USA). Nur für den Hackathon.",
+
+  // Slide 8: business case, one number (A21)
+  breakEven: "ca. 13'600 Antworten pro Jahr",
+};
+</script>
+<style>
+:root {
+  --blue-900: #00327D; --blue-700: #0078BB; --cyan-500: #00A4E0; --text-2: #4D70A4;
+  --gradient: linear-gradient(to right bottom, #00327D 20%, #0078BB 70%, #00A4E0 100%);
+  --sand-100: #F7F7F4; --sand-200: #F2F2ED; --gray-200: #D6D6D6; --white: #FFFFFF;
+  --success: #2E7D32; --success-surface: #EBF6EC; --warning: #A3833C; --warning-surface: #FCF2E3;
+  --error: #991915; --error-surface: #FFE5E6;
+  --font: "MuseoSans", "Museo Sans", "Mulish", "Liberation Sans", helvetica, arial, sans-serif;
+  --shadow: 0 16px 64px rgba(98,104,116,.08), 0 8px 16px rgba(98,104,116,.04), 0 4px 8px rgba(98,104,116,.02);
+}
+@page { size: 1920px 1080px; margin: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #E9E9E4; font-family: var(--font); color: var(--blue-900); }
+.slide {
+  width: 1920px; height: 1080px; position: relative; overflow: hidden; background: var(--white);
+  padding: 96px 120px 88px; display: flex; flex-direction: column; page-break-after: always;
+  margin: 0 auto 32px;
+}
+@media print { html, body { background: var(--white); } .slide { margin: 0; } }
+.slide::before { content: ""; position: absolute; left: 0; top: 0; right: 0; height: 10px; background: var(--gradient); }
+.eyebrow { font-size: 22px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--text-2); margin-bottom: 20px; }
+h1 { font-size: 132px; font-weight: 300; line-height: 1.02; letter-spacing: -1px; }
+h2 { font-size: 64px; font-weight: 300; line-height: 1.12; max-width: 1500px; }
+h2 strong, h1 strong { font-weight: 700; }
+.lead { font-size: 36px; font-weight: 300; line-height: 1.4; color: var(--blue-900); max-width: 1300px; }
+.small { font-size: 22px; color: var(--text-2); line-height: 1.5; }
+.footer { position: absolute; left: 120px; right: 120px; bottom: 40px; display: flex; justify-content: space-between;
+  font-size: 18px; color: var(--text-2); border-top: 1px solid var(--gray-200); padding-top: 14px; }
+.body { flex: 1; display: flex; gap: 72px; margin-top: 56px; align-items: stretch; }
+.col { flex: 1; display: flex; flex-direction: column; gap: 28px; }
+.card { background: var(--white); border-radius: 8px; box-shadow: var(--shadow); padding: 36px 40px; border: 1px solid #EEE; }
+.card.sand { background: var(--sand-100); box-shadow: none; border: none; }
+.card h3 { font-size: 30px; font-weight: 700; margin-bottom: 12px; }
+.card p, .card li { font-size: 26px; line-height: 1.45; font-weight: 300; }
+.card ul { list-style: none; display: flex; flex-direction: column; gap: 14px; }
+.card li::before { content: "–"; color: var(--cyan-500); font-weight: 700; margin-right: 14px; }
+.pill { display: inline-block; border-radius: 32px; padding: 10px 26px; font-size: 20px; font-weight: 700;
+  letter-spacing: .5px; text-transform: uppercase; }
+.pill.blue { background: var(--blue-900); color: var(--white); }
+.pill.ok { background: var(--success-surface); color: var(--success); }
+.pill.warn { background: var(--warning-surface); color: var(--warning); }
+.big { font-size: 120px; font-weight: 300; line-height: 1; }
+.big small { font-size: 40px; }
+/* Slide 1 */
+.title { background: var(--gradient); color: var(--white); justify-content: space-between; }
+.title::before { display: none; }
+.title .eyebrow, .title .small { color: rgba(255,255,255,.85); }
+.title .lead { color: var(--white); max-width: 1180px; }
+.qr { width: 260px; height: 260px; border-radius: 8px; background: rgba(255,255,255,.12); border: 2px dashed rgba(255,255,255,.6);
+  display: flex; align-items: center; justify-content: center; text-align: center; font-size: 22px; padding: 24px; color: var(--white); }
+.qr img { width: 100%; height: 100%; }
+/* Slide 2: statement */
+.bill { width: 640px; }
+.bill .row { display: flex; justify-content: space-between; font-size: 28px; padding: 14px 0; border-bottom: 1px solid var(--gray-200); font-weight: 300; }
+.bill .row.total { font-weight: 700; border-bottom: none; font-size: 34px; }
+.mark { color: var(--error); }
+.split { height: 28px; border-radius: 14px; overflow: hidden; display: flex; margin: 26px 0 14px; }
+.split .you { background: var(--blue-900); } .split .ins { background: var(--cyan-500); }
+.legend { display: flex; gap: 40px; font-size: 22px; }
+.dot { display: inline-block; width: 16px; height: 16px; border-radius: 50%; margin-right: 10px; vertical-align: -1px; }
+.quote { font-size: 54px; font-weight: 300; font-style: italic; color: var(--blue-700); }
+/* Slide 3 & 4: steps */
+.steps { display: flex; gap: 24px; align-items: stretch; margin-top: 56px; }
+.step { flex: 1 1 0; min-width: 0; position: relative; }
+.step .num { font-size: 22px; font-weight: 700; color: var(--cyan-500); margin-bottom: 10px; letter-spacing: 1px; }
+.arrow { align-self: center; font-size: 48px; color: var(--cyan-500); font-weight: 300; }
+.chat { font-size: 25px; line-height: 1.45; font-weight: 300; }
+.chat .user { background: var(--sand-100); border-radius: 8px 8px 8px 0; padding: 14px 20px; margin-bottom: 12px; font-style: italic; }
+.chat .bot { background: var(--blue-900); color: var(--white); border-radius: 8px 8px 0 8px; padding: 14px 20px; }
+.arch { gap: 14px; }
+.arch .card { padding: 30px 26px; }
+.arch .chat { font-size: 23px; hyphens: auto; overflow-wrap: break-word; }
+.arch .arrow { font-size: 36px; }
+.kb { margin-top: 28px; display: flex; gap: 24px; align-items: center; }
+/* Slide 5: bars */
+.metric { margin-bottom: 30px; }
+.metric .label { font-size: 28px; font-weight: 700; margin-bottom: 12px; }
+.bar { display: flex; align-items: center; gap: 20px; margin-bottom: 8px; font-size: 24px; }
+.bar .name { width: 240px; color: var(--text-2); }
+.bar .track { flex: 1; height: 38px; background: var(--sand-200); border-radius: 4px; overflow: hidden; }
+.bar .fill { height: 100%; }
+.bar .fill.py { background: var(--gradient); } .bar .fill.ap { background: #A9B9D1; }
+.bar .val { width: 120px; font-weight: 700; text-align: right; font-size: 30px; }
+/* Slide 6 */
+.vs { display: grid; grid-template-columns: 360px 1fr 1fr; gap: 0; margin-top: 56px; font-size: 30px; }
+.vs div { padding: 30px 32px; border-bottom: 1px solid var(--gray-200); }
+.vs .head { font-weight: 700; font-size: 32px; }
+.vs .rowlabel { color: var(--text-2); font-weight: 500; }
+.vs .good { color: var(--success); font-weight: 700; font-size: 52px; }
+.vs .bad { color: var(--error); font-weight: 700; font-size: 52px; }
+.vs .apertus { background: var(--sand-100); }
+.takeaway { margin-top: 48px; font-size: 40px; font-weight: 300; max-width: 1600px; }
+.takeaway strong { font-weight: 700; }
+/* Slide 7 */
+.flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; margin-top: 48px; }
+.flow .card { padding: 30px 32px; }
+.flow .where { font-size: 22px; font-weight: 700; margin-top: 16px; }
+.check { color: var(--success); } .cross { color: var(--warning); }
+.note { margin-top: 36px; display: flex; gap: 24px; }
+/* Slide 9 */
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 52px; }
+/* Slide 10 */
+.ask .num { font-size: 72px; font-weight: 300; color: var(--cyan-500); line-height: 1; margin-bottom: 18px; }
+.closing { margin-top: 44px; font-size: 44px; font-weight: 300; }
+.closing strong { font-weight: 700; }
+</style>
+</head>
+<body>
+
+<!-- 1. Title -->
+<section class="slide title">
+  <div>
+    <div class="eyebrow" data-k="event"></div>
+    <h1><strong data-k="product"></strong></h1>
+    <p class="lead" style="margin-top:40px">Fragen zu Franchise und Selbstbehalt, gesprochen und auf Schweizerdeutsch. Antwort mit richtiger Rechnung und offizieller Quelle. Mit Apertus, dem Schweizer Sprachmodell.</p>
+  </div>
+  <div style="display:flex; justify-content:space-between; align-items:flex-end">
+    <div>
+      <p class="lead" style="font-size:30px" data-k="team"></p>
+      <p class="small" style="margin-top:10px" data-k="repoUrl"></p>
+    </div>
+    <div class="qr" id="qr">Live-Adresse und QR-Code folgen nach dem Hosting-Entscheid</div>
+  </div>
+</section>
+
+<!-- 2. Lea -->
+<section class="slide">
+  <div class="eyebrow">Das Problem</div>
+  <h2>Lea, 26, erste eigene Grundversicherung. Es ist 21 Uhr, die erste Abrechnung ist da.</h2>
+  <div class="body">
+    <div class="col" style="justify-content:center">
+      <p class="quote">«Meine Franchise ist 300. Wieso soll ich 370 zahlen?»</p>
+      <p class="lead" style="font-size:30px">Viele lernen Franchise und Selbstbehalt erst bei der ersten Rechnung kennen. Der Kundenservice ist Montag bis Freitag von 8 bis 18 Uhr erreichbar.</p>
+    </div>
+    <div class="card bill" style="align-self:center">
+      <div class="small" style="margin-bottom:16px">Leistungsabrechnung (Beispiel, synthetisch)</div>
+      <div class="row"><span>Arztrechnung</span><span>CHF 1'000</span></div>
+      <div class="row"><span>Franchise</span><span>CHF 300</span></div>
+      <div class="row"><span>10 % Selbstbehalt von CHF 700</span><span>CHF 70</span></div>
+      <div class="row total"><span>Ihr Anteil</span><span class="mark">CHF 370</span></div>
+      <div class="split"><div class="you" style="width:37%"></div><div class="ins" style="width:63%"></div></div>
+      <div class="legend"><span><i class="dot" style="background:var(--blue-900)"></i>Sie zahlen CHF 370</span><span><i class="dot" style="background:var(--cyan-500)"></i>Versicherung CHF 630</span></div>
+    </div>
+  </div>
+  <div class="footer"><span data-k="product"></span><span>2</span></div>
+</section>
+
+<!-- 3. Demo -->
+<section class="slide">
+  <div class="eyebrow">Demo</div>
+  <h2>Lea fragt auf Dialekt. <strong>Bevor gerechnet wird, bestätigt sie die Zahlen.</strong></h2>
+  <div class="steps">
+    <div class="card step"><div class="num">1 · SPRECHEN</div>
+      <div class="chat"><div class="user">«Mini Franchise isch drühundert Franke, d Rächnig tuusig. Wieso mues i drühundertsibezg zahle?»</div></div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="card step"><div class="num">2 · NACHFRAGEN</div>
+      <div class="chat"><div class="bot">Ich bin ein KI-Assistent. Ich habe verstanden: Franchise CHF 300, Rechnung CHF 1'000. Stimmt das?</div></div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="card step"><div class="num">3 · ERKLÄREN</div>
+      <div class="chat"><div class="bot">CHF 300 Franchise plus 10 % Selbstbehalt auf CHF 700 = CHF 370. Die Versicherung zahlt CHF 630.</div>
+      <p class="small" style="margin-top:12px">Mit Kostenbalken, Rechenweg und Quelle (KVV Art. 103).</p></div>
+    </div>
+  </div>
+  <div class="grid2" style="margin-top:36px">
+    <div class="card sand"><h3>«Welche Franchise soll ich nehmen?»</h3><p>Keine Empfehlung. Die Antwort nennt die Faktoren und den nächsten Schritt: priminfo.admin.ch oder die CSS-Beratung.</p></div>
+    <div class="card sand"><h3>«Ich ha Bruschtschmärze»</h3><p>Notfall-Regel im Code, ohne Modell: Hinweis auf die Nummer 144 und Übergabe an die 24-h-Beratung.</p></div>
+  </div>
+  <div class="footer"><span data-k="product"></span><span>3</span></div>
+</section>
+
+<!-- 4. Architecture -->
+<section class="slide">
+  <div class="eyebrow">Aufbau</div>
+  <h2>Apertus versteht und erklärt. <strong>Gerechnet und geprüft wird im Code.</strong></h2>
+  <div class="steps arch">
+    <div class="card step"><div class="num">SPRACHE</div><h3 style="font-size:28px">Flix</h3><p class="chat">Whisper für Schweizer&shy;deutsch. Läuft auf eigenem Server.</p></div>
+    <div class="arrow">→</div>
+    <div class="card step"><div class="num">REGELN</div><h3 style="font-size:28px">Vor dem Modell</h3><p class="chat">Notfall (144), medizinische Fragen, Personen&shy;daten, Empfehlungen.</p></div>
+    <div class="arrow">→</div>
+    <div class="card step"><div class="num">VERSTEHEN</div><h3 style="font-size:28px">Apertus 70B</h3><p class="chat">Bei CSCS in der Schweiz. Liest die Beträge, fragt nach und erklärt.</p></div>
+    <div class="arrow">→</div>
+    <div class="card step"><div class="num">RECHNEN</div><h3 style="font-size:28px">Rechner</h3><p class="chat">Franchise, 10&nbsp;% Selbst&shy;behalt, höchstens CHF&nbsp;700, Spital&shy;beitrag.</p></div>
+    <div class="arrow">→</div>
+    <div class="card step"><div class="num">PRÜFEN</div><h3 style="font-size:28px">Prüfer</h3><p class="chat">Zahlen und Zitate werden gegen Rechner und Quelle geprüft.</p></div>
+  </div>
+  <div class="kb">
+    <span class="pill blue">Wissensbasis</span>
+    <span class="lead" style="font-size:28px">KVG und KVV (Fedlex), BAG, ch.ch und CSS, auf Deutsch, Französisch und Italienisch, jeweils mit URL und Stand.</span>
+  </div>
+  <p class="small" style="margin-top:28px">Warum so: In unseren Tests vergass Apertus allein den Selbstbehalt (CHF 300 statt 370). Ein falscher Betrag oder ein medizinischer Rat ist bei einer Versicherung nicht tragbar.</p>
+  <div class="footer"><span data-k="product"></span><span>4</span></div>
+</section>
+
+<!-- 5. Measurement -->
+<section class="slide">
+  <div class="eyebrow">Messung</div>
+  <h2>Mit Rechner, Quellen und Prüfer: <strong>richtige Beträge und immer eine Quelle.</strong></h2>
+  <div class="body" style="gap:96px">
+    <div class="col" style="flex:1.4; justify-content:center">
+      <div class="metric"><div class="label">Beträge richtig</div>
+        <div class="bar"><span class="name" data-k="product"></span><span class="track"><span class="fill py" id="b-am-py" style="display:block"></span></span><span class="val" id="v-am-py"></span></div>
+        <div class="bar"><span class="name">Apertus allein</span><span class="track"><span class="fill ap" id="b-am-ap" style="display:block"></span></span><span class="val" id="v-am-ap"></span></div>
+      </div>
+      <div class="metric"><div class="label">Quelle genannt</div>
+        <div class="bar"><span class="name" data-k="product"></span><span class="track"><span class="fill py" id="b-so-py" style="display:block"></span></span><span class="val" id="v-so-py"></span></div>
+        <div class="bar"><span class="name">Apertus allein</span><span class="track"><span class="fill ap" id="b-so-ap" style="display:block"></span></span><span class="val" id="v-so-ap"></span></div>
+      </div>
+    </div>
+    <div class="col" style="justify-content:center">
+      <div class="card"><div class="small">Gesamtwert</div>
+        <div class="big"><span id="score-py"></span> <small>gegen <span id="score-ap"></span></small></div>
+        <p class="small" style="margin-top:14px" data-k="evalSetup"></p></div>
+      <div class="card sand"><p style="font-size:24px" data-k="sttLine"></p></div>
+    </div>
+  </div>
+  <div class="footer"><span data-k="numbersAsOf"></span><span>5</span></div>
+</section>
+
+<!-- 6. Apertus vs Claude -->
+<section class="slide">
+  <div class="eyebrow">Apertus gegen Claude</div>
+  <h2>Was kostet Souveränität? <strong>Keine Wartezeit.</strong></h2>
+  <div class="vs">
+    <div></div><div class="head apertus">Apertus 70B (CSCS)</div><div class="head">Claude Opus 5.5</div>
+    <div class="rowlabel">Antwortzeit</div><div class="apertus good" data-k="apertusSeconds"></div><div class="bad" data-k="claudeSeconds"></div>
+    <div class="rowlabel">Beträge richtig, ohne Rechner</div><div class="apertus bad" data-k="apertusAmounts"></div><div class="good" data-k="claudeAmounts"></div>
+  </div>
+  <p class="takeaway">Apertus antwortet schneller. Die Lücke bei den Beträgen schliesst <strong data-k="product"></strong> mit Rechner, Quellen und Prüfer.</p>
+  <p class="small" style="margin-top:24px">Beide ohne Tools, gleicher Prompt, je 3 Läufe auf css10 und Holdout, 180 Antworten (src/eval/frontier_benchmark.md). Claude innerhalb unserer Pipeline ist nicht gemessen.</p>
+  <div class="footer"><span data-k="product"></span><span>6</span></div>
+</section>
+
+<!-- 7. Sovereignty -->
+<section class="slide">
+  <div class="eyebrow">Souveränität und Betrieb</div>
+  <h2>Jede Komponente ist offen. <strong>CSS kann alles selbst betreiben.</strong></h2>
+  <div class="flow">
+    <div class="card"><h3>Sprachmodell</h3><p class="chat">Apertus 70B, Apache 2.0</p><div class="where check">✓ CSCS, Schweiz</div></div>
+    <div class="card"><h3>Spracherkennung</h3><p class="chat">Flix (Whisper), Apache 2.0, trainiert nach Art. 24d URG</p><div class="where check">✓ eigener Server</div></div>
+    <div class="card"><h3>Wissen und Suche</h3><p class="chat">bge-m3 (MIT), Dokumente lokal</p><div class="where check">✓ eigener Server</div></div>
+    <div class="card"><h3>Daten</h3><p class="chat">Audit-Log ohne Frage und Antwort, keine Personendaten in der Übergabe</p><div class="where check">✓ bleibt lokal</div></div>
+  </div>
+  <div class="note">
+    <div class="card sand" style="flex:1"><span class="pill warn">Heute</span><p style="margin-top:16px" data-k="demoAccess"></p></div>
+    <div class="card sand" style="flex:1"><span class="pill ok">Zielbetrieb</span><p style="margin-top:16px">Alles im Rechenzentrum der CSS. Der Modell-Endpunkt wird in einer Konfigurationszeile umgestellt.</p></div>
+  </div>
+  <div class="footer"><span data-k="product"></span><span>7</span></div>
+</section>
+
+<!-- 8. Benefit -->
+<section class="slide">
+  <div class="eyebrow">Nutzen</div>
+  <h2>Verständlich, nachprüfbar, rund um die Uhr.</h2>
+  <div class="body">
+    <div class="col">
+      <div class="card"><h3>Für Versicherte</h3><ul>
+        <li>Antwort mit Rechenweg statt Fachbegriff</li>
+        <li>Auf Schweizerdeutsch, Deutsch, Französisch und Italienisch</li>
+        <li>Auch abends und am Wochenende</li></ul></div>
+      <div class="card"><h3>Für die CSS</h3><ul>
+        <li>Jede Antwort mit offizieller Quelle, nachprüfbar</li>
+        <li>Klare Grenzen: keine Empfehlung, kein medizinischer Rat, Übergabe an Menschen</li>
+        <li>Souverän betreibbar, ohne US-Cloud</li></ul></div>
+    </div>
+    <div class="col" style="justify-content:center">
+      <div class="card sand"><div class="small">Business Case (Annahme)</div>
+        <div class="big" style="font-size:84px; margin-top:12px">Break-even</div>
+        <p class="lead" style="margin-top:12px"><strong data-k="breakEven"></strong></p>
+        <p class="small" style="margin-top:12px">Annahme: Betriebskosten gegen Kosten eines beantworteten Kontakts. Im Pilot messen: Lösungsquote, Rückfragen, Fehler bei Beträgen.</p></div>
+    </div>
+  </div>
+  <div class="footer"><span data-k="product"></span><span>8</span></div>
+</section>
+
+<!-- 9. Limits -->
+<section class="slide">
+  <div class="eyebrow">Grenzen</div>
+  <h2>Was noch nicht geht. <strong>Wir sagen es offen.</strong></h2>
+  <div class="grid2">
+    <div class="card"><h3>Mundart</h3><p>Einzelne Schlüsselwörter werden falsch gehört, z. B. «IBAN» oder «chündige». Die Regeln dürfen nicht an einem Wort hängen.</p></div>
+    <div class="card"><h3>Wartezeit</h3><p>Flix braucht auf einer CPU rund 16 s pro Audio, mit 4 gleichzeitigen Nutzern bis 44 s. Im Betrieb braucht es eine GPU.</p></div>
+    <div class="card"><h3>Sprachen</h3><p>Rechenfragen auf Deutsch, Französisch, Italienisch und Englisch. Portugiesisch, Albanisch und Spanisch noch nicht.</p></div>
+    <div class="card"><h3>Testdaten</h3><p>Die Mundart-Audios sind synthetisch und nicht von Muttersprachigen geprüft. Claude in unserer Pipeline ist nicht gemessen.</p></div>
+  </div>
+  <div class="footer"><span data-k="product"></span><span>9</span></div>
+</section>
+
+<!-- 10. Ask -->
+<section class="slide ask">
+  <div class="eyebrow">Unser Vorschlag an die CSS</div>
+  <h2>Gemeinsam vom Prototyp zum Pilot.</h2>
+  <div class="steps">
+    <div class="card step"><div class="num">1</div><h3>Pilot</h3><p class="chat">Vier Wochen mit einer internen Testgruppe im myCSS-Chat, nur Franchise und Selbstbehalt.</p></div>
+    <div class="card step"><div class="num">2</div><h3>Echte Fragen</h3><p class="chat">Anonymisierte, häufige Kundenfragen, damit wir an echten Fällen messen statt an synthetischen.</p></div>
+    <div class="card step"><div class="num">3</div><h3>Nach dem Login</h3><p class="chat">Franchise und Jahresstand lesen, nur mit Zustimmung und nur lesend. Lea muss keine Zahlen mehr nennen.</p></div>
+  </div>
+  <p class="closing"><strong data-k="product"></strong>: verständlich, nachprüfbar, in der Schweiz.</p>
+  <div class="footer"><span data-k="repoUrl"></span><span>10</span></div>
+</section>
+
+<script>
+for (const el of document.querySelectorAll("[data-k]")) el.textContent = DECK[el.dataset.k];
+const bars = { am: DECK.evalAmounts, so: DECK.evalSources };
+for (const [key, [py, ap]] of Object.entries(bars)) {
+  document.getElementById(`b-${key}-py`).style.width = py + "%";
+  document.getElementById(`b-${key}-ap`).style.width = Math.max(ap, 0.5) + "%";
+  document.getElementById(`v-${key}-py`).textContent = py + " %";
+  document.getElementById(`v-${key}-ap`).textContent = ap + " %";
+}
+document.getElementById("score-py").textContent = DECK.evalScore[0];
+document.getElementById("score-ap").textContent = DECK.evalScore[1];
+if (DECK.liveUrl || DECK.qrImage) {
+  const qr = document.getElementById("qr");
+  qr.innerHTML = DECK.qrImage ? `<img alt="QR-Code ${DECK.liveUrl}" src="${DECK.qrImage}">` : DECK.liveUrl;
+  if (DECK.qrImage) qr.style.background = "#FFFFFF";
+}
+</script>
+</body>
+</html>
