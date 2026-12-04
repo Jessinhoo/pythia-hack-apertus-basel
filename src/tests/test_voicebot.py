@@ -13,6 +13,13 @@ from tools import registry  # noqa: E402
 from tools.calculator import cost_share  # noqa: E402
 
 
+CASE_SPITAL = ("Ein 30-jähriger Kunde erhält nach einem dreitägigen stationären Spitalaufenthalt eine Rechnung über "
+               "CHF 12'000.–. Seine jährliche Franchise beträgt CHF 2'500.–, wovon er bereits CHF 800.– ausgeschöpft "
+               "hat. Der Selbstbehalt beträgt 10 %, wobei er im laufenden Kalenderjahr bereits CHF 150.– Selbstbehalt "
+               "bezahlt hat. Wie viel muss der Kunde selbst bezahlen und welchen Betrag übernimmt die Krankenkasse? "
+               "Berücksichtige dabei auch den Spitalaufenthaltsbeitrag.")
+
+
 class CalculatorTest(unittest.TestCase):
     def test_sample_invoice_v1(self):
         # data/synthetic_leistungsabrechnung.pdf: costs 1200, Franchise 500 -> 570 / 630
@@ -40,6 +47,14 @@ class CalculatorTest(unittest.TestCase):
         # An answer may say "von den verbleibenden 700 CHF"; the verifier needs 700 in the source.
         self.assertIn("10 % von CHF 700)", cost_share(1000, 300)["explanation"])
         self.assertIn("begrenzt auf CHF 700", cost_share(20000, 300)["explanation"])
+
+    def test_spitalbeitrag_case(self):
+        # Test case from the team (04.12.): 1700 Franchise + 550 Selbstbehalt + 3 x 15 Spitalbeitrag.
+        r = cost_share(12000, 2500, franchise_used=800, selbstbehalt_used=150, hospital_days=3)
+        self.assertEqual((r["spitalbeitrag_part"], r["customer_total"], r["insurer_total"]), (45, 2295, 9705))
+        self.assertIn("Spitalbeitrag CHF 45 (3 Tage à CHF 15)", r["explanation"])
+        self.assertEqual(cost_share(5000, 300, person="child", hospital_days=3)["spitalbeitrag_part"], 0)
+        self.assertNotIn("Spitalbeitrag", cost_share(1000, 300)["explanation"])
 
     def test_rounding_to_5_rappen(self):
         self.assertEqual(cost_share(300.33, 300)["selbstbehalt_part"], 0.05)

@@ -39,7 +39,10 @@ def _search_knowledge(query: str, k: int = 3) -> dict[str, Any]:
 def _calculate_cost_share(**arguments: Any) -> dict[str, Any]:
     result = calculator.cost_share(**arguments)
     # The explanation is citable like a chunk: the verifier checks quotes and amounts against it.
-    return {"id": "calc#" + "-".join(f"{arguments.get(k, 0)}" for k in ("costs", "franchise", "franchise_used", "selbstbehalt_used")), **result}
+    calc_id = "calc#" + "-".join(f"{arguments.get(k, 0)}" for k in ("costs", "franchise", "franchise_used", "selbstbehalt_used"))
+    if arguments.get("hospital_days"):
+        calc_id += f"-h{arguments['hospital_days']}"
+    return {"id": calc_id, **result}
 
 
 TOOLS: dict[str, Tool] = {
@@ -65,8 +68,9 @@ TOOLS: dict[str, Tool] = {
             name="calculate_cost_share",
             description=(
                 "Compute what the insured person pays (Franchise + 10 % Selbstbehalt, cap 700 adults / 350 children) "
-                "and what the insurer pays for a bill. Never calculate yourself; cite the result 'id' and quote "
-                "'explanation' verbatim."
+                "and what the insurer pays for a bill. For an inpatient hospital stay pass hospital_days: the "
+                "Spitalbeitrag (CHF 15 per day for adults) is then included. Never calculate yourself; cite the "
+                "result 'id' and quote 'explanation' verbatim."
             ),
             parameters={
                 "type": "object",
@@ -76,6 +80,7 @@ TOOLS: dict[str, Tool] = {
                     "franchise_used": {"type": "number", "description": "Franchise already paid this year", "default": 0},
                     "selbstbehalt_used": {"type": "number", "description": "Selbstbehalt already paid this year", "default": 0},
                     "person": {"type": "string", "enum": ["adult", "child"], "default": "adult"},
+                    "hospital_days": {"type": "integer", "description": "Days of an inpatient hospital stay, 0 if none", "default": 0},
                 },
                 "required": ["costs", "franchise"],
             },
