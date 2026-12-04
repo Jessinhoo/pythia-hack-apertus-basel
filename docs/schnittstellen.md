@@ -27,7 +27,8 @@ How a request enters the system (frontend -> core).
     Any other turn -> `pipeline.run` unchanged; slots are kept.
   - **Spoken input (JE2, 04.12.):** `turn(..., spoken=True)` when `text` is a transcript from `speech.stt`.
     If the turn would store or compute franc amounts, they are read back first, nothing is stored yet
-    ("Ich habe 300 Franken verstanden, stimmt das?", `status: clarify`, `needs_confirmation: true`, no steps).
+    with their role ("Ich habe verstanden: Rechnung 1'000 Franken, Franchise 300 Franken. Stimmt das?"; a bare
+    number gets the role of the slot just asked for), `status: clarify`, `needs_confirmation: true`, no steps).
     "ja" -> the heard text is processed and computed without the second read-back; "nein, 400" -> replaces the
     one heard amount (only if exactly one was heard); "nein" alone -> asks to repeat the question; any other
     turn drops the heard text. Typed input (`spoken=False`, default) is never asked about amounts.
