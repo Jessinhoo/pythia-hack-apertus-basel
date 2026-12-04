@@ -31,7 +31,7 @@ from typing import Any
 
 from dotenv import load_dotenv
 
-from speech import numbers
+from speech import numbers, terms
 
 load_dotenv()
 
@@ -114,8 +114,10 @@ def _decode(path: str, sampling_rate: int = 16000) -> Any:
 def transcribe(path: str, language: str | None = None) -> dict[str, Any]:
     """Transcribe an audio file (wav, mp3, ...).
 
-    German text gets digits for number words (speech.numbers); `text_raw` is the model's own output.
-    Returns {"text", "text_raw", "language", "language_probability", "duration_s", "latency_ms", "model"}.
+    German text gets digits for number words (speech.numbers) and misheard domain terms put back
+    (speech.terms, e.g. "Fondskrise" -> "Franchise"); `text_raw` is the model's own output.
+    Returns {"text", "text_raw", "terms_fixed", "language", "language_probability", "duration_s",
+    "latency_ms", "model"}.
     """
     started = time.perf_counter()
     model = _model()
@@ -140,9 +142,13 @@ def transcribe(path: str, language: str | None = None) -> dict[str, Any]:
     raw = " ".join(segment.text.strip() for segment in segments).strip()
     # The Swiss German fine-tune writes "dreihundert Franken"; the pipeline reads digits only.
     text = numbers.words_to_digits(raw) if language == "de" else raw
+    fixed: list[str] = []
+    if language == "de":
+        text, fixed = terms.fix_terms(text)
     return {
         "text": text,
         "text_raw": raw,
+        "terms_fixed": fixed,
         "language": language,
         "language_probability": round(float(probability), 3),
         "duration_s": round(float(info.duration), 1),
