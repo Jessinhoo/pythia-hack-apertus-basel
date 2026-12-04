@@ -16,6 +16,25 @@ to test the bot's behaviour. We therefore keep three separate test sets:
 
 Never mix the sets. Synthetic audio is cleaner than real calls, and the jury will ask.
 
+## Provenance (status 04.12.2026)
+
+| What | Source | Licence | Used for |
+|---|---|---|---|
+| SwissDial v1.1 (`data1.1.tar.gz`, 7.5 GB) | ETH Zurich, from Jack's team Drive folder `05_Daten_und_Wissensbasis/Rohdaten`; Dogan-Schönberger, Mäder, Hofmann (2021), arXiv:2103.11401 | CC BY-NC 4.0 | set B: dialects `bs`, `be`, `vs`, `lu` (2,713 / 2,700 / 2,753 / 2,715 sentences), 50 sentences each, the same ids in every dialect (200 audios); step 5: few-shot examples only |
+| `openai/whisper-large-v3-turbo`, CTranslate2 copy `deepdml/faster-whisper-large-v3-turbo-ct2` | Hugging Face | MIT | baseline (product `STT_MODEL`) |
+| `gcoli/whisper-large-v3-turbo-swiss-german-mit` (`ct2/`) | Hugging Face, trained on i4ds/SPC | MIT (base, data and weights) | candidate 1 |
+| `Flix-AI/flix-swissgerman-full` (local CTranslate2 conversion) | Hugging Face | weights Apache-2.0, but trained on SRF and PlaySuisse material under Art. 24d URG (research exception): questionable for a CSS product, say so in the report | candidate 2 |
+| Set C, 100 questions (`src/eval/synthetic.jsonl`) | written by the team on 04.12.2026 | ours | synthetic; expected amounts from `tools.calculator`, never from an LLM |
+| Dialect versions of set C (`src/eval/synthetic_ch.jsonl`) | Apertus 70B with SwissDial few-shot examples | ours (no SwissDial text in the file) | synthetic, text only; not checked by native speakers yet |
+
+According to their model cards neither fine-tune was trained on SwissDial, so set B is unseen for all
+three models. SwissDial has probably one speaker per dialect: the WER per dialect mixes dialect and
+voice; say so on the slide.
+
+**Step 6 (ElevenLabs audio) was dropped on purpose** (decision Tim, 04.12.2026, 18:15): no synthetic
+audio and no cloned voice profiles. Speech recognition is measured on real voices only (set A, CSS;
+set B, SwissDial); set C goes through the bot as text, in Standard German and in four dialects.
+
 ## What SwissDial contains
 
 - 11,213 sentences, each in Standard German and in the dialects AG, BE, BS, GR, LU, SG, VS, ZH
@@ -200,7 +219,7 @@ cd src && ../.venv/bin/python -m eval.dialect_translate --limit 3   # smoke test
 cd src && ../.venv/bin/python -m eval.dialect_translate             # 100 x 4
 ```
 
-## Step 6: Generate audio (about 1 h)
+## Step 6: Generate audio (dropped, see Provenance)
 
 - ElevenLabs reads the dialect texts, several voices, 16 kHz mono.
 - **Listen to 5 sentences first:** does it sound like dialect, or like Standard German read with
@@ -223,6 +242,6 @@ cd src && ../.venv/bin/python -m eval.dialect_translate             # 100 x 4
 - [x] Step 3: WER per dialect for baseline and fine-tune in `swissdial_results.csv`
 - [x] Step 4: `synthetic.jsonl` with 100 questions, amounts from the calculator
 - [ ] Step 5: dialect versions, sample checked
-- [ ] Step 6: audio generated, 5 samples listened to
+- [x] ~~Step 6: audio generated~~ dropped on 04.12.2026: set C is text only
 - [ ] Step 7: three sets evaluated separately
 - [ ] Report: SwissDial cited, licence and synthetic data disclosed

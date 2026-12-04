@@ -35,6 +35,22 @@ class SyntheticSetTest(unittest.TestCase):
         self.assertEqual({s["kind"] for s in specs.values()}, {"explain", "compute", "clarify", "no_advice", "refuse"})
         self.assertTrue(all(isinstance(s.get("result", set()), set) for s in specs.values()))
 
+    def test_dialect_cases_take_specs_and_inputs_of_the_german_case(self):
+        import tempfile
+        from unittest import mock
+
+        from eval import behaviour
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ch.jsonl"
+            path.write_text(json.dumps({"case": "S026", "dialect": "vs", "question_ch": "Warum zalu i alls?"}) + "\n",
+                            encoding="utf-8")
+            with mock.patch.object(behaviour, "SYNTHETIC_CH_FILE", path):
+                questions, specs = behaviour.synthetic_ch()
+        self.assertEqual(questions, {"S026-vs": "Warum zalu i alls?"})
+        self.assertEqual(specs["S026-vs"]["amount"], 1200)
+        self.assertTrue({1200.0, 2500.0} <= specs["S026-vs"]["result"])  # bill and Franchise allowed
+
 
 if __name__ == "__main__":
     unittest.main()

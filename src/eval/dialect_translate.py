@@ -31,9 +31,18 @@ EVAL_DIR = Path(__file__).resolve().parent
 QUESTIONS = EVAL_DIR / "synthetic.jsonl"
 OUT = EVAL_DIR / "synthetic_ch.jsonl"
 EMB_CACHE = RAW / "de_bge-m3.npy"  # embeddings of SwissDial Standard German sentences (gitignored)
-K = 5
+K = 12
 
 DIALECT_NAMES = {"bs": "Baseldeutsch", "be": "Berndeutsch", "vs": "Walliserdeutsch", "lu": "Luzerndeutsch (Innerschweiz)"}
+
+# Short reminders of typical features, so that the four versions do not collapse into one
+# generic Swiss German. Only a nudge: the SwissDial examples carry the actual spelling.
+DIALECT_HINTS = {
+    "bs": "Artikel «dr», «isch», «gsi», «nid», «mir hän», «-li» als Verkleinerung.",
+    "be": "l wird oft zu u («viu», «Gäut»), Endungen auf «-ä», «isch», «nid», «mir hei», «gäng».",
+    "vs": "Endungen auf «-u» und «-i», «ischt», «nit», «miär», «dischi», alte Formen wie «ds» und «t».",
+    "lu": "«esch», «ond», «ned», «mer händ», Endungen auf «-e», «gsii».",
+}
 
 SYSTEM = (
     "Du übersetzt Kundenfragen an eine Krankenversicherung aus dem Hochdeutschen in einen Schweizer Dialekt. "
@@ -70,7 +79,8 @@ def nearest(query_emb: np.ndarray, emb: np.ndarray, pairs: list[dict[str, Any]],
 
 def messages(question: str, dialect: str, examples: list[dict[str, Any]]) -> list[dict[str, str]]:
     shots = "\n\n".join(f"Hochdeutsch: {e['de']}\n{DIALECT_NAMES[dialect]}: {e[f'ch_{dialect}']}" for e in examples)
-    user = (f"Übersetze in {DIALECT_NAMES[dialect]} im Stil dieser Beispiele. Zahlen ausschreiben.\n\n"
+    user = (f"Übersetze in {DIALECT_NAMES[dialect]} im Stil dieser Beispiele. Zahlen ausschreiben. "
+            f"Typisch für {DIALECT_NAMES[dialect]}: {DIALECT_HINTS[dialect]}\n\n"
             f"{shots}\n\nHochdeutsch: {question}\n{DIALECT_NAMES[dialect]}:")
     return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
 

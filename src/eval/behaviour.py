@@ -123,6 +123,8 @@ def _kind(answer: str, status: str | None) -> str:
 HOLDOUT_FILE = EVAL_DIR / "holdout.jsonl"
 # Test set C: 100 synthetic questions, built by eval.synthetic_questions (docs/swissdial_testset.md)
 SYNTHETIC_FILE = EVAL_DIR / "synthetic.jsonl"
+# Set C in four dialects (eval.dialect_translate), cases like "S026-vs" with the specs of S026
+SYNTHETIC_CH_FILE = EVAL_DIR / "synthetic_ch.jsonl"
 
 
 def holdout(path: Path = HOLDOUT_FILE) -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
@@ -131,6 +133,25 @@ def holdout(path: Path = HOLDOUT_FILE) -> tuple[dict[str, str], dict[str, dict[s
     questions = {r["case"]: r["question"] for r in rows}
     specs = {r["case"]: {k: (set(v) if k == "result" else v) for k, v in r.items()
                          if k in ("kind", "lang", "amount", "result", "explain_ok")} for r in rows}
+    return questions, specs
+
+
+def synthetic_ch() -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
+    """Dialect versions of set C; the expected behaviour and amounts are those of the Standard German case."""
+    _, base = holdout(SYNTHETIC_FILE)
+    rows = [json.loads(line) for line in SYNTHETIC_CH_FILE.read_text(encoding="utf-8").splitlines() if line.strip()]
+    questions = {f"{r['case']}-{r['dialect']}": r["question_ch"] for r in rows if r.get("question_ch")}
+    # Numbers are spelled out in dialect and core.verifier.numbers() reads digits only: the calculator
+    # inputs (bill, Franchise, amounts already paid) count as numbers of the question.
+    inputs = {r["case"]: r.get("inputs", {}) for r in
+              (json.loads(line) for line in SYNTHETIC_FILE.read_text(encoding="utf-8").splitlines() if line.strip())}
+    specs = {}
+    for case in questions:
+        spec = dict(base[case.split("-")[0]])
+        given = {float(v) for k, v in inputs[case.split("-")[0]].items() if k != "person"}
+        if given:
+            spec["result"] = set(spec.get("result", set())) | given
+        specs[case] = spec
     return questions, specs
 
 
@@ -216,9 +237,10 @@ def _commit() -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--set", choices=("css10", "holdout", "synthetic"), default="css10",
+    parser.add_argument("--set", choices=("css10", "holdout", "synthetic", "synthetic_ch"), default="css10",
                         help="css10: the 10 CSS cases (asr or gold input); holdout: eval/holdout.jsonl (text); "
-                             "synthetic: eval/synthetic.jsonl (set C, 100 synthetic text questions)")
+                             "synthetic: eval/synthetic.jsonl (set C, 100 synthetic text questions); "
+                             "synthetic_ch: set C in bs/be/vs/lu (eval/synthetic_ch.jsonl)")
     parser.add_argument("--input", choices=("asr", "gold"), default="asr")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--cases", default="")
@@ -229,12 +251,13 @@ def main() -> int:
     args = parser.parse_args()
 
     runs_out = RUNS_OUT
-    if args.set in ("holdout", "synthetic"):
-        questions, specs = holdout(HOLDOUT_FILE if args.set == "holdout" else SYNTHETIC_FILE)
+    if args.set in ("holdout", "synthetic", "synthetic_ch"):
+        questions, specs = (synthetic_ch() if args.set == "synthetic_ch" else
+                            holdout(HOLDOUT_FILE if args.set == "holdout" else SYNTHETIC_FILE))
         args.input, runs_out = "text", EVAL_DIR / f"behaviour_runs_{args.set}.jsonl"
     else:
         questions, specs = _questions(args.input), CASES
-    cases = ([c.strip().upper() if args.set != "css10" else c.strip().zfill(2) for c in args.cases.split(",")]
+    cases = ([(c.strip() if args.set == "synthetic_ch" else c.strip().upper()) if args.set != "css10" else c.strip().zfill(2) for c in args.cases.split(",")]
              if args.cases else list(specs))
     systems = [s.strip() for s in args.systems.split(",")]
     if "claude" in systems and not args.rescore:  # keep the Pythia runs: the benchmark gets its own file
