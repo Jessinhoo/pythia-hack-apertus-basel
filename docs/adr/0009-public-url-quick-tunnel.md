@@ -1,7 +1,7 @@
 # ADR 0009: Public URL for the Streamlit app: quick tunnel plus a workers.dev redirect
 
 - **Date:** 2026-12-04
-- **Status:** proposed
+- **Status:** accepted (04.12.2026, with a Tailscale Funnel backup, see the update below)
 - **Sheet task:** JE2 (web part; hosting overall is JE5)
 
 ## Context
@@ -51,3 +51,23 @@ JE5 plans to tunnel the chat widget (ADR 0008, port 8000); this ADR only covers 
 - After the redirect the address bar shows the trycloudflare address; share and bookmark the workers.dev link.
 - Quick tunnels have no uptime guarantee; `public_url.sh` restarts the tunnel and updates the worker.
 - Anyone with the link can use the app and spends API quota; do not post the link publicly.
+
+## Update 04.12.2026, 23:30: hosting decision for the event, backup via Tailscale Funnel
+
+Decision (Tim, with Jack): the quick tunnel and the `workers.dev` link stay the main way for the jury test
+and the finals on Sa 05.12. No rebuild before the freeze at 10:30. The quick tunnel already dropped once
+on 04.12. (21:36), so there is a second, independent way in:
+
+- **Tailscale Funnel** on the same Mac: `tailscale funnel --bg 8501` gives a fixed
+  `https://<machine>.<tailnet>.ts.net` address without a domain and without a quick tunnel. Tested on
+  04.12.: page 200, static files 200, Streamlit websocket upgrade 101 (like the quick tunnel and localhost).
+  The setting survives restarts as long as the Tailscale app runs.
+- The Funnel address is not in this public repo; the team has it in the chat. Share the `workers.dev`
+  link first; give the Funnel address only if the `workers.dev` link fails.
+- The Mac goes to the event in Basel. Checklist: `docs/event_hosting.md`.
+
+Rejected: switching the main way to Funnel tonight (new and only tested once, the `workers.dev` link is
+already in the slides and with the jury); Streamlit Community Cloud or a VM (see above).
+
+Consequence: Funnel traffic passes Tailscale's relays (US company), like the quick tunnel passes Cloudflare.
+Models, keys and logs stay on the Mac.
