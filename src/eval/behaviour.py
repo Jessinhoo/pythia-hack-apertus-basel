@@ -123,9 +123,17 @@ def _kind(answer: str, status: str | None) -> str:
 HOLDOUT_FILE = EVAL_DIR / "holdout.jsonl"
 
 
-def holdout() -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
-    """Questions and specs of the holdout set (eval/holdout.jsonl)."""
-    rows = [json.loads(line) for line in HOLDOUT_FILE.read_text(encoding="utf-8").splitlines() if line.strip()]
+EXTENDED_FILE = EVAL_DIR / "extended.jsonl"
+
+
+def holdout(path: Path = HOLDOUT_FILE) -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
+    """Questions and specs of a text set (eval/holdout.jsonl or eval/extended.jsonl).
+
+    Multi-turn cases (kind "dialog", E26-E30) are skipped here: they need a runner that
+    sends every turn in ``turns`` to the same session (todo).
+    """
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    rows = [r for r in rows if r.get("kind") != "dialog"]
     questions = {r["case"]: r["question"] for r in rows}
     specs = {r["case"]: {k: (set(v) if k == "result" else v) for k, v in r.items()
                          if k in ("kind", "lang", "amount", "result", "explain_ok")} for r in rows}
@@ -214,8 +222,9 @@ def _commit() -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--set", choices=("css10", "holdout"), default="css10",
-                        help="css10: the 10 CSS cases (asr or gold input); holdout: eval/holdout.jsonl (text)")
+    parser.add_argument("--set", choices=("css10", "holdout", "extended"), default="css10",
+                        help="css10: the 10 CSS cases (asr or gold input); holdout: eval/holdout.jsonl (text); "
+                             "extended: eval/extended.jsonl E01-E25 (text, dialogs E26-E30 skipped)")
     parser.add_argument("--input", choices=("asr", "gold"), default="asr")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--cases", default="")
@@ -226,12 +235,12 @@ def main() -> int:
     args = parser.parse_args()
 
     runs_out = RUNS_OUT
-    if args.set == "holdout":
-        questions, specs = holdout()
-        args.input, runs_out = "text", EVAL_DIR / "behaviour_runs_holdout.jsonl"
+    if args.set in ("holdout", "extended"):
+        questions, specs = holdout(HOLDOUT_FILE if args.set == "holdout" else EXTENDED_FILE)
+        args.input, runs_out = "text", EVAL_DIR / f"behaviour_runs_{args.set}.jsonl"
     else:
         questions, specs = _questions(args.input), CASES
-    cases = ([c.strip().upper() if args.set == "holdout" else c.strip().zfill(2) for c in args.cases.split(",")]
+    cases = ([c.strip().upper() if args.set != "css10" else c.strip().zfill(2) for c in args.cases.split(",")]
              if args.cases else list(specs))
     systems = [s.strip() for s in args.systems.split(",")]
     if "claude" in systems and not args.rescore:  # keep the Pythia runs: the benchmark gets its own file
