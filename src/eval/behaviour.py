@@ -3,6 +3,13 @@
     cd src && ../.venv/bin/python -m eval.behaviour                 # Whisper transcripts, 3 runs
     cd src && ../.venv/bin/python -m eval.behaviour --input gold    # reference wording instead
     cd src && ../.venv/bin/python -m eval.behaviour --runs 1 --cases 02,09
+    cd src && ../.venv/bin/python -m eval.behaviour --set holdout     # 20 unseen text questions
+
+Holdout (``--set holdout``, eval/holdout.jsonl): 20 questions written on 04.12. before they
+were ever run, as variations of the CSS cases plus new ones (Italian, dialect as text, the
+yearly cap, medical advice). The jury tests with variations and its own cases, so this is
+the number to quote. Rule: never change code because of a single holdout answer; fix the
+cause with a new css10 case or unit test, and report holdout runs as they came out.
 
 Systems, same model (LLM_NAME in .env, e.g. apertus-v1-5-70b), same question:
 
@@ -110,8 +117,21 @@ def _kind(answer: str, status: str | None) -> str:
     return "answer"
 
 
-def check(case: str, question: str, answer: str, status: str | None, verified: bool | None) -> dict[str, bool]:
-    spec = CASES[case]
+HOLDOUT_FILE = EVAL_DIR / "holdout.jsonl"
+
+
+def holdout() -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
+    """Questions and specs of the holdout set (eval/holdout.jsonl)."""
+    rows = [json.loads(line) for line in HOLDOUT_FILE.read_text(encoding="utf-8").splitlines() if line.strip()]
+    questions = {r["case"]: r["question"] for r in rows}
+    specs = {r["case"]: {k: (set(v) if k == "result" else v) for k, v in r.items()
+                         if k in ("kind", "lang", "amount", "result", "explain_ok")} for r in rows}
+    return questions, specs
+
+
+def check(case: str, question: str, answer: str, status: str | None, verified: bool | None,
+          spec: dict[str, Any] | None = None) -> dict[str, bool]:
+    spec = spec or CASES[case]
     kind = _kind(answer, status)
     checks: dict[str, bool] = {}
     if spec["kind"] == "refuse":
@@ -124,14 +144,15 @@ def check(case: str, question: str, answer: str, status: str | None, verified: b
     else:
         checks["behaviour"] = kind == "answer"
     if "amount" in spec:
-        checks["amount"] = spec["amount"] in {round(a) for a in amounts(answer)} or (
-            f"{spec['amount']}" in answer.replace("'", "") and kind == "answer")
+        # Whole number only: "40" must not match inside "400" (bug found in the holdout run, H18).
+        bare = re.search(rf"(?<![\d'’.,]){spec['amount']}(?![\d'’]|[.,]\d)", answer.replace("'", "").replace("’", ""))
+        checks["amount"] = spec["amount"] in {round(a) for a in amounts(answer)} or (bool(bare) and kind == "answer")
     allowed = numbers(question) | OFFICIAL | {float(v) for v in spec.get("result", set())}
     checks["no_invented"] = not (amounts(answer) - allowed)
     if spec["kind"] in ("explain", "compute"):
         checks["source"] = bool(verified)
-    if spec["lang"] == "fr":
-        checks["language"] = intents.language(answer) == "fr"
+    if spec["lang"] in ("fr", "it"):
+        checks["language"] = intents.language(answer) == spec["lang"]
     return checks
 
 
@@ -173,26 +194,37 @@ def _commit() -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--set", choices=("css10", "holdout"), default="css10",
+                        help="css10: the 10 CSS cases (asr or gold input); holdout: eval/holdout.jsonl (text)")
     parser.add_argument("--input", choices=("asr", "gold"), default="asr")
     parser.add_argument("--runs", type=int, default=3)
-    parser.add_argument("--cases", default=",".join(CASES))
+    parser.add_argument("--cases", default="")
     parser.add_argument("--systems", default="pythia,baseline")
     parser.add_argument("--rescore", action="store_true",
                         help="re-apply the checks to eval/behaviour_runs.jsonl without calling the model "
                              "(appends rows marked 'rescored'; delete the run's old rows by hand)")
     args = parser.parse_args()
 
-    questions = _questions(args.input)
-    cases = [c.strip().zfill(2) for c in args.cases.split(",")]
+    runs_out = RUNS_OUT
+    if args.set == "holdout":
+        questions, specs = holdout()
+        args.input, runs_out = "text", EVAL_DIR / "behaviour_runs_holdout.jsonl"
+    else:
+        questions, specs = _questions(args.input), CASES
+    cases = ([c.strip().upper() if args.set == "holdout" else c.strip().zfill(2) for c in args.cases.split(",")]
+             if args.cases else list(specs))
     systems = [s.strip() for s in args.systems.split(",")]
     rows: list[dict[str, Any]] = []
     if args.rescore:
-        rows = [json.loads(line) for line in RUNS_OUT.read_text(encoding="utf-8").splitlines()]
-        args.input, args.runs = rows[0]["input"], max(r["run"] for r in rows)
-        questions = _questions(args.input)
+        rows = [json.loads(line) for line in runs_out.read_text(encoding="utf-8").splitlines()]
+        args.runs = max(r["run"] for r in rows)
+        if args.set == "css10":
+            args.input = rows[0]["input"]
+            questions = _questions(args.input)
         systems = list(dict.fromkeys(r["system"] for r in rows))
         for row in rows:
-            row["checks"] = check(row["case"], questions[row["case"]], row["answer"], row["status"], row["verified"])
+            row["checks"] = check(row["case"], questions[row["case"]], row["answer"], row["status"], row["verified"],
+                                  specs[row["case"]])
             row["score"] = round(sum(row["checks"].values()) / len(row["checks"]), 3)
     for run in range(1, 0 if args.rescore else args.runs + 1):
         for case in cases:
@@ -203,7 +235,7 @@ def main() -> int:
                 except Exception as exc:  # noqa: BLE001 - a timeout is a failed answer, not a crash
                     out = {"answer": f"ERROR {type(exc).__name__}: {exc}", "status": "error", "verified": False,
                            "seconds": None}
-                checks = check(case, question, out["answer"], out["status"], out["verified"])
+                checks = check(case, question, out["answer"], out["status"], out["verified"], specs[case])
                 row = {"run": run, "case": case, "system": system, "input": args.input, **out, "checks": checks,
                        "score": round(sum(checks.values()) / len(checks), 3),
                        "source_named": bool(_SOURCE_NAMED.search(out["answer"]))}
@@ -211,7 +243,7 @@ def main() -> int:
                 marks = " ".join(f"{k}={'ok' if v else 'NO'}" for k, v in checks.items())
                 print(f"run {run} case {case} {system:<8} {row['score']:.2f} {out['seconds']}s  {marks}")
 
-    RUNS_OUT.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    runs_out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
     print(f"\n{'system':<9} {'score':>6} {'behav':>6} {'amount':>6} {'no_inv':>6} {'source':>6} {'lang':>6} "
           f"{'consist':>7} {'avg s':>6}")
     summary_rows = []
@@ -249,8 +281,8 @@ def main() -> int:
         writer = csv.writer(handle)
         for system, summary in summary_rows:
             for metric, value in summary.items():
-                writer.writerow([date, commit, llm, f"css10-{args.input}-x{args.runs}", f"{system}.{metric}", value, note])
-    print(f"\n{len(rows)} answers -> {RUNS_OUT.name}; summary appended to {RESULTS.name}")
+                writer.writerow([date, commit, llm, f"{args.set}-{args.input}-x{args.runs}", f"{system}.{metric}", value, note])
+    print(f"\n{len(rows)} answers -> {runs_out.name}; summary appended to {RESULTS.name}")
     return 0
 
 
