@@ -6,7 +6,9 @@ handover, personal recommendation) are decided by code, not by the model.
 Intents:
 - ``pii_refusal``      personal data in the question (AHV number, IBAN, insurance
                        number, date of birth) -> fixed reply, nothing reaches the model or the log.
-- ``handover``         wants a human, complaint, cancellation, medical emergency.
+- ``handover``         medical question or emergency, contract or premium, wants a person,
+                       written request, general question outside the scope; the channel
+                       per case comes from the rule table in core.handover (T5).
 - ``no_recommendation``asks what to choose ("welche Franchise soll ich ...") -> neutral
                        facts only, plus offer of personal advice.
 - ``calculate``        amounts plus Franchise/Selbstbehalt/bill -> calculator tool.
@@ -106,7 +108,9 @@ def classify(question: str) -> str:
     text = question.lower()
     if contains_pii(question):
         return "pii_refusal"
-    if any(word in text for word in _HANDOVER):
+    from core import handover  # local import: handover uses this module's PII patterns
+
+    if handover.reason(question) or any(word in text for word in _HANDOVER):
         return "handover"
     if any(word in text for word in _RECOMMEND):
         return "no_recommendation"

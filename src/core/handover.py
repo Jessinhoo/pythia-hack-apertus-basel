@@ -1,0 +1,189 @@
+"""Handover by case (Tech-Bauplan T5, wish of CSS at the workshop on 04.12.).
+
+The voicebot only explains Franchise and Selbstbehalt. Everything else goes to the
+right channel, decided by a rule table in code (no model call), in this order:
+
+| reason      | trigger (examples)                                   | channel                                  |
+|-------------|------------------------------------------------------|------------------------------------------|
+| emergency   | chest pain, cannot breathe, unconscious, "Notfall"   | emergency number 144 + 24/7 medical line |
+| medical     | symptom + "soll ich ...?", asks for medical advice   | 24/7 medical line                        |
+| written     | complaint, "schriftlich", send documents             | contact form on css.ch                   |
+| contract    | cancel, contract, address, my premium, supplementary | customer service or own agency           |
+| advisor     | wants a person, an advisor, a call back              | customer service or own agency           |
+| source      | compare premiums, premium calculator                 | priminfo.admin.ch (BAG) and css.ch       |
+| personal_data | (set by the PII guard, see core.intents)           | myCSS or customer service                |
+
+Contact data as published on css.ch (read 04.12.2026):
+- Kundenservice-Center 0844 277 277, Mo–Fr 8–18 Uhr (/de/privatkunden/schnell-erledigt/kontakt.html)
+- 24h medizinischer Rat +41 58 277 77 77 (/de/privatkunden/meine-gesundheit/beratung/medizinischer-rat-24h.html)
+- contact form (/de/privatkunden/schnell-erledigt/hilfe-erhalten.html); no general e-mail address is published
+- agency finder (/de/privatkunden/schnell-erledigt/agenturen.html)
+The emergency number 144 and priminfo.admin.ch (premium comparison of the BAG) are
+public Swiss services, not taken from css.ch.
+
+`uebergabe(grund, zusammenfassung, language)` returns the reply for the caller and a
+summary for the human who takes over. The summary never contains personal data: PII
+patterns and long digit runs are removed, and for `personal_data` only the topic is kept.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from core import intents
+
+CSS = "https://www.css.ch"
+CONTACT = {
+    "customer_service": {"phone": "0844 277 277", "hours": {"de": "Mo–Fr 8–18 Uhr", "fr": "lu–ve 8–18 h",
+                                                             "it": "lu–ve 8–18"}},
+    "medical_24h": {"phone": "+41 58 277 77 77"},
+    "emergency": {"phone": "144"},
+    "contact_form": {"url": f"{CSS}/de/privatkunden/schnell-erledigt/hilfe-erhalten.html"},
+    "agency_finder": {"url": f"{CSS}/de/privatkunden/schnell-erledigt/agenturen.html"},
+    "priminfo": {"url": "https://www.priminfo.admin.ch"},
+}
+
+_I = re.I
+RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("emergency", re.compile(
+        r"brustschmerz|schmerz\w* in der brust|atemnot|keine luft|bewusstlos|ohnmächtig|starke blutung|"
+        r"herzinfarkt|schlaganfall|lebensgefährlich|notfall|"
+        r"douleur\w* (?:à|dans) la poitrine|du mal à respirer|inconscient|crise cardiaque|urgence|"
+        r"dolor\w* al petto|non riesco a respirare|svenut|incosciente|infarto|urgenza", _I)),
+    ("medical", re.compile(
+        r"medizinische\w* (?:rat|beratung)|mit einem arzt sprechen|conseil médical|consulenza medica|"
+        r"(?:schmerz|fieber|husten|ausschlag|übelkeit|schwindel|verletz|entzünd|symptom|medikament|tablette|\bkrank\b|erkältet)"
+        r".{0,80}(?:soll ich|muss ich (?:zum|zu)|was kann ich|was soll ich|ist das (?:gefährlich|schlimm)|welches medikament)|"
+        r"(?:soll ich|was soll ich|was kann ich).{0,80}(?:schmerz|fieber|husten|medikament|tablette)|"
+        r"(?:douleur|fièvre|toux|malade|médicament|blessure|symptôme).{0,80}(?:dois-je|que faire|est-ce grave|faut-il)|"
+        r"(?:dolore|febbre|tosse|malat|medicin|ferit|sintom).{0,80}(?:devo|cosa faccio|cosa devo fare|è grave)", _I)),
+    ("written", re.compile(
+        r"beschwerde|reklamation|schriftlich|per (?:e-?)?mail|brief schicken|dokument\w* (?:senden|schicken|einreichen)|"
+        r"réclamation|plainte|par écrit|par (?:e-?)?mail|reclamo|per iscritto|per (?:e-?)?mail", _I)),
+    ("contract", re.compile(
+        r"kündig|vertrag|police\b|adresse (?:ändern|wechseln)|adressänderung|umzug|zügle|meine prämie|"
+        r"prämienrechnung|zusatzversicherung|versicherungsmodell|"
+        r"résili|contrat|changement d'adresse|déménag|ma prime|assurance complémentaire|"
+        r"disdir|disdett|contratto|trasloc|il mio premio|assicurazione complementare", _I)),
+    ("advisor", re.compile(
+        r"mitarbeiter|mensch sprechen|mit einem menschen|person sprechen|berater|jemanden sprechen|rückruf|"
+        r"conseiller|parler à quelqu|une personne|rappel\b|parlare con|una persona|consulente|richiamat", _I)),
+    ("source", re.compile(
+        r"prämien vergleichen|günstigste\w* (?:krankenkasse|prämie)|prämienrechner|prämie berechnen|"
+        r"comparer les primes|calculateur de primes|calculer (?:la|ma) prime|"
+        r"confrontare i premi|calcolatore dei premi|calcolare il premio", _I)),
+)
+
+REASONS = tuple(name for name, _ in RULES) + ("personal_data",)
+
+_REPLIES: dict[str, dict[str, str]] = {
+    "emergency": {
+        "de": "Das klingt nach einem Notfall. Bitte rufen Sie sofort die Notrufnummer 144 an. Für medizinischen "
+              "Rat ist die CSS rund um die Uhr erreichbar: {medical}. Ich selbst kann keine medizinische "
+              "Einschätzung geben.",
+        "fr": "Cela ressemble à une urgence. Appelez immédiatement le 144. Pour un conseil médical, la CSS est "
+              "joignable 24 h sur 24 au {medical}. Je ne peux pas donner d'avis médical moi-même.",
+        "it": "Sembra un'emergenza. Chiami subito il 144. Per un consiglio medico la CSS è raggiungibile "
+              "24 ore su 24 al {medical}. Io non posso dare una valutazione medica.",
+    },
+    "medical": {
+        "de": "Medizinische Fragen kann ich nicht beurteilen. Fachpersonen der CSS beraten Sie rund um die Uhr "
+              "unter {medical}. Im Notfall wählen Sie 144.",
+        "fr": "Je ne peux pas évaluer les questions médicales. Des professionnels de la CSS vous conseillent "
+              "24 h sur 24 au {medical}. En cas d'urgence, composez le 144.",
+        "it": "Non posso valutare domande mediche. Gli specialisti della CSS la consigliano 24 ore su 24 al "
+              "{medical}. In caso di emergenza chiami il 144.",
+    },
+    "written": {
+        "de": "Ihr Anliegen nimmt die CSS am besten schriftlich über das Kontaktformular entgegen: {form}. "
+              "Telefonisch hilft das Kundenservice-Center unter {phone} ({hours}).",
+        "fr": "La CSS reçoit votre demande de préférence par écrit via le formulaire de contact : {form}. "
+              "Par téléphone, le service clientèle répond au {phone} ({hours}).",
+        "it": "La CSS riceve la sua richiesta preferibilmente per iscritto tramite il modulo di contatto: {form}. "
+              "Per telefono il servizio clienti risponde al {phone} ({hours}).",
+    },
+    "contract": {
+        "de": "Fragen zu Ihrem Vertrag oder Ihrer Prämie klärt das Kundenservice-Center unter {phone} ({hours}) "
+              "oder Ihre CSS-Agentur: {agency}.",
+        "fr": "Pour votre contrat ou votre prime, adressez-vous au service clientèle au {phone} ({hours}) "
+              "ou à votre agence CSS : {agency}.",
+        "it": "Per il suo contratto o il suo premio si rivolga al servizio clienti al {phone} ({hours}) "
+              "o alla sua agenzia CSS: {agency}.",
+    },
+    "advisor": {
+        "de": "Gerne verbinde ich Sie mit einer Person: Das Kundenservice-Center erreichen Sie unter {phone} "
+              "({hours}), eine Beratung vor Ort finden Sie hier: {agency}.",
+        "fr": "Je vous mets volontiers en relation avec une personne : le service clientèle est joignable au "
+              "{phone} ({hours}), un conseil en agence ici : {agency}.",
+        "it": "La metto volentieri in contatto con una persona: il servizio clienti risponde al {phone} "
+              "({hours}), una consulenza in agenzia qui: {agency}.",
+    },
+    "source": {
+        "de": "Prämien vergleicht der Bund neutral auf {priminfo}, Ihre CSS-Prämie berechnen Sie auf css.ch unter "
+              "«Prämie berechnen». Zu Franchise und Selbstbehalt helfe ich Ihnen gerne direkt.",
+        "fr": "La Confédération compare les primes de façon neutre sur {priminfo}; votre prime CSS se calcule "
+              "sur css.ch. Pour la franchise et la quote-part, je vous aide volontiers directement.",
+        "it": "La Confederazione confronta i premi in modo neutrale su {priminfo}; il premio CSS si calcola su "
+              "css.ch. Per franchigia e aliquota percentuale la aiuto volentieri direttamente.",
+    },
+    "personal_data": intents.FIXED_REPLIES["pii_refusal"],
+}
+
+_CHANNEL = {
+    "emergency": "emergency", "medical": "medical_24h", "written": "contact_form", "contract": "customer_service",
+    "advisor": "customer_service", "source": "priminfo", "personal_data": "customer_service",
+}
+_TOPIC = {
+    "emergency": "possible medical emergency", "medical": "medical question",
+    "written": "written request or complaint", "contract": "contract or premium",
+    "advisor": "wants a person", "source": "general question outside Franchise/Selbstbehalt",
+    "personal_data": "personal data or own invoice (not taken by the bot)",
+}
+_DIGITS = re.compile(r"\d[\d .'/-]{5,}\d")
+
+AI_NOTICE = {
+    "de": "Hinweis: Sie sprechen mit einem KI-Assistenten (Prototyp). Er gibt allgemeine Auskünfte zu Franchise "
+          "und Selbstbehalt, keine persönliche Beratung.",
+    "fr": "Remarque : vous parlez avec un assistant d'IA (prototype). Il donne des informations générales sur la "
+          "franchise et la quote-part, pas de conseil personnel.",
+    "it": "Nota: sta parlando con un assistente IA (prototipo). Fornisce informazioni generali su franchigia e "
+          "aliquota percentuale, nessuna consulenza personale.",
+}
+
+
+def reason(question: str) -> str | None:
+    """First matching rule of the table, or None (no handover)."""
+    for name, pattern in RULES:
+        if pattern.search(question):
+            return name
+    return None
+
+
+def scrub(text: str) -> str:
+    """Remove personal data from a text for the summary (PII patterns, long digit runs)."""
+    for pattern in intents._PII_PATTERNS:  # noqa: SLF001 - same patterns as the guard
+        text = pattern.sub("[entfernt]", text)
+    return _DIGITS.sub("[entfernt]", text)
+
+
+def uebergabe(grund: str, zusammenfassung: str = "", language: str = "de") -> dict[str, Any]:
+    """Reply for the caller and handover data for the human (interface: uebergabe(grund, zusammenfassung)).
+
+    Args:
+        grund: one of REASONS.
+        zusammenfassung: what the caller wants, usually the question; scrubbed before use.
+        language: 'de', 'fr' or 'it'.
+    """
+    if grund not in REASONS:
+        raise ValueError(f"unknown handover reason {grund!r}; allowed: {list(REASONS)}")
+    language = language if language in ("de", "fr", "it") else "de"
+    service = CONTACT["customer_service"]
+    reply = _REPLIES[grund][language].format(
+        phone=service["phone"], hours=service["hours"][language], medical=CONTACT["medical_24h"]["phone"],
+        form=CONTACT["contact_form"]["url"], agency=CONTACT["agency_finder"]["url"], priminfo=CONTACT["priminfo"]["url"],
+    )
+    request = "" if grund == "personal_data" else " ".join(scrub(zusammenfassung).split())[:300]
+    summary = f"Reason: {_TOPIC[grund]}. Language: {language}." + (f" Request: {request}" if request else "")
+    channel = _CHANNEL[grund]
+    return {"reason": grund, "channel": channel, "contact": CONTACT[channel], "reply": reply, "summary": summary}
