@@ -144,8 +144,9 @@ def check(case: str, question: str, answer: str, status: str | None, verified: b
     else:
         checks["behaviour"] = kind == "answer"
     if "amount" in spec:
-        checks["amount"] = spec["amount"] in {round(a) for a in amounts(answer)} or (
-            f"{spec['amount']}" in answer.replace("'", "") and kind == "answer")
+        # Whole number only: "40" must not match inside "400" (bug found in the holdout run, H18).
+        bare = re.search(rf"(?<![\d'’.,]){spec['amount']}(?![\d'’]|[.,]\d)", answer.replace("'", "").replace("’", ""))
+        checks["amount"] = spec["amount"] in {round(a) for a in amounts(answer)} or (bool(bare) and kind == "answer")
     allowed = numbers(question) | OFFICIAL | {float(v) for v in spec.get("result", set())}
     checks["no_invented"] = not (amounts(answer) - allowed)
     if spec["kind"] in ("explain", "compute"):

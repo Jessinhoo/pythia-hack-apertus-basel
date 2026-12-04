@@ -27,6 +27,14 @@ class BehaviourCheckTest(unittest.TestCase):
         self.assertFalse(checks["no_invented"])
         self.assertFalse(checks["source"])
 
+    def test_amount_is_a_whole_number_not_a_substring(self):
+        _, specs = holdout()
+        question = "Franchise 2000 schon aufgebraucht, Rechnung über 400 Franken. Wie viel zahle ich?"
+        wrong = check("H18", question, "Sie bezahlen CHF 400, die Versicherung CHF 0.", "answered", True, specs["H18"])
+        right = check("H18", question, "Sie bezahlen CHF 40, die Versicherung CHF 360.", "answered", True, specs["H18"])
+        self.assertFalse(wrong["amount"])
+        self.assertTrue(right["amount"])
+
     def test_question_back_counts_as_clarify_for_baseline(self):
         self.assertTrue(check("08", "Was muss ich zahlen?", "Wie hoch ist der Rechnungsbetrag?", None, False)["behaviour"])
 
