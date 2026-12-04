@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One command to start the demo. Safe to run repeatedly.
-# Usage: ./scripts/run_demo.sh
+# Usage: ./scripts/run_demo.sh            Streamlit demo at http://127.0.0.1:8501
+#        ./scripts/run_demo.sh --widget   chat widget with the mock backend at http://127.0.0.1:8000 (JE3)
 #
 # Backend from .env (LLM_MODE, see core/model.py):
 #   local  - if nothing listens on LOCAL_BASE_URL (localhost) yet, this script
@@ -33,6 +34,12 @@ echo "Installing requirements ..."
 if [ ! -f "$ROOT/.env" ]; then
   echo "No .env found - copying .env.example to .env (fill in your values)."
   cp "$ROOT/.env.example" "$ROOT/.env"
+fi
+
+# --- Chat widget (JE3): mock backend, no model, no index, no Whisper ---------------
+if [ "${1:-}" = "--widget" ]; then
+  echo "Starting chat widget (mock backend) at http://127.0.0.1:${WIDGET_PORT:-8000} (Ctrl+C to stop) ..."
+  exec "$PY" -m widget.server
 fi
 
 # --- Settings ------------------------------------------------------------------
