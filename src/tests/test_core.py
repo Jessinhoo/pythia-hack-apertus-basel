@@ -221,6 +221,22 @@ class PipelineGuardTest(unittest.TestCase):
             result = pipeline.run("Selbstbehalt?")
         self.assertEqual(result["status"], "needs_review")
 
+    def test_invented_calculator_input_asks_back(self):
+        # Seen with hosted Apertus 70B: no bill amount given, model assumed CHF 10'000.
+        question = "Ich habe mein Bein gebrochen, meine Franchise liegt bei 500 CHF"
+        calc = {"role": "assistant", "content": None, "tool_calls": [{"id": "c3", "type": "function", "function": {
+            "name": "calculate_cost_share", "arguments": '{"costs": 10000, "franchise": 500}'}}]}
+        with mock.patch("core.model.chat", side_effect=[calc]):
+            result = pipeline.run(question)
+        self.assertEqual(result["status"], "clarify", result)
+        self.assertIn("Rechnungsbetrag", result["answer"])
+        self.assertNotIn("10", result["answer"])
+        self.assertTrue(any(s.get("blocked") == ["costs"] for s in result["meta"]["steps"]))
+
+    def test_stated_calculator_input_runs(self):
+        question = "Rechnung 1'200 Franken, Franchise 500. Wie viel zahle ich?"
+        self.assertEqual(pipeline._invented_inputs("calculate_cost_share", {"costs": 1200, "franchise": 500}, question), [])
+
     def test_backend_exception_is_error_not_crash(self):
         with mock.patch("core.model.chat", side_effect=ConnectionError("endpoint down")):
             result = pipeline.run("Selbstbehalt?")

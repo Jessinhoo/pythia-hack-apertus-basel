@@ -30,7 +30,7 @@ from typing import Any
 from core import intents, model
 from core.jsonout import JSONExtractError, extract_json
 from core.schemas import Answer, SchemaError, answer_from_dict
-from core.verifier import amounts, verify
+from core.verifier import amounts, numbers, verify
 from tools import registry
 
 MAX_STEPS = 4
@@ -147,6 +147,47 @@ def _needs_calculator(intent: str, answer: Answer, sources: dict[str, str]) -> b
     return intent == "calculate" and answer.status == "answered" and not calculated and bool(amounts(answer.answer))
 
 
+
+# Calculator inputs the user must have given (dialog.py asks for exactly these).
+USER_INPUTS = ("costs", "franchise")
+
+
+def _invented_inputs(name: str, arguments: Any, question: str) -> list[str]:
+    """Calculator inputs the model made up: not stated anywhere in `question`.
+
+    Seen with hosted Apertus 70B: "my Franchise is 500, I broke my leg" was
+    answered with an assumed bill of CHF 10'000. The amount then sits in the
+    calc source, so the verifier alone cannot catch it.
+    """
+    if name != "calculate_cost_share":
+        return []
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments or "{}")
+        except json.JSONDecodeError:
+            return []
+    if not isinstance(arguments, dict):
+        return []
+    known = numbers(question)
+    missing = []
+    for key in USER_INPUTS:
+        try:
+            if key in arguments and float(arguments[key]) not in known:
+                missing.append(key)
+        except (TypeError, ValueError):
+            missing.append(key)
+    return missing
+
+
+def _ask_for(missing: list[str], language: str) -> Answer:
+    """Clarify question for the first missing input, worded like the dialog manager."""
+    from core import dialog  # local import: dialog imports pipeline
+
+    text = dialog.TEXT.get(language, dialog.TEXT["de"])
+    key = "ask_costs" if "costs" in missing else "ask_franchise"
+    return Answer(status="clarify", answer=text[key], citations=[], language=language)
+
+
 def _prefetch(question: str, sources: dict[str, str], trace: list[dict[str, Any]]) -> str:
     """Search the knowledge base with the question before the first model call.
 
@@ -210,10 +251,17 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
                 messages.append({"role": "assistant", "content": reply.get("content"), "tool_calls": tool_calls})
                 for call in tool_calls:
                     name = call["function"]["name"]
+                    missing = _invented_inputs(name, call["function"].get("arguments", "{}"), question)
+                    if missing:
+                        trace.append({"step": step, "tool": name, "ok": False, "blocked": missing})
+                        answer = _ask_for(missing, language)
+                        break
                     result = registry.execute(name, call["function"].get("arguments", "{}"))
                     _collect_sources(result, sources)
                     trace.append({"step": step, "tool": name, "arguments": call["function"].get("arguments"), "ok": result["ok"]})
                     messages.append({"role": "tool", "tool_call_id": call.get("id", ""), "content": json.dumps(result, ensure_ascii=False)})
+                if answer is not None:
+                    break
                 continue
 
             content = reply.get("content") or ""
@@ -222,6 +270,11 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
                 data = extract_json(content)
                 if _is_tool_action(data):
                     name = str(data.get("name", ""))
+                    missing = _invented_inputs(name, data.get("arguments", {}), question)
+                    if missing:
+                        trace.append({"step": step, "tool": name, "ok": False, "blocked": missing})
+                        answer = _ask_for(missing, language)
+                        break
                     result = registry.execute(name, data.get("arguments", {}))
                     _collect_sources(result, sources)
                     trace.append({"step": step, "tool": name, "arguments": data.get("arguments"), "ok": result["ok"]})
