@@ -55,10 +55,50 @@ Mundart (spoken) → heard. «ok» = only spelling or grammar, the meaning and a
 | VS02 | Wallis | bim Röntgu en Selbschtbehalt | beim Röntgen ein Selbstbehalt | ok |
 | VS03 | Wallis | Ich wellti d Chrankchassa chindu | Ich wählte die Krankenkasse, Kindu | **error: «kündigen» lost**, no handover by the code |
 
+## Comparison with Flix (`STT_MODEL_DE`)
+
+Same 18 uploads, same setup, but with the German model the team chose: `STT_MODEL_DE` set to
+Flix-AI/flix-swissgerman-full (revision a9c347a) in CTranslate2 format. The conversion used is
+`malaxy/flix-swissgerman-ct2` from Hugging Face (a third-party conversion with the usual ct2 command,
+int8 at run time), because the session could not download the PyTorch tools to convert it here.
+Files: `stt_mundart_upload_transcripts_flix.jsonl`, `stt_mundart_upload_flix.csv`
+(`python -m eval.stt_mundart_compare eval/stt_mundart_upload_transcripts_flix.jsonl eval/stt_mundart_upload_flix.csv`).
+
+| | Whisper turbo (above) | Flix |
+|---|---|---|
+| Transcript usable, meaning kept | 14 | 16 |
+| Meaning-relevant error | SG01, SG03, VS03; BS01 partly | SG03, VS03 |
+| Amounts right (read by hand) | 17/18 | 18/18 |
+| Amounts right (automatic check) | 13/18 | 13/18 (the same false alarms) |
+| Word error rate vs. Mundart text | 0.75 | 0.75 |
+| Word error rate vs. Standard German meaning | 0.54 | 0.51 |
+| Time per upload, CPU | 10.4 s (9.2 to 16.4) | 16.0 s (13.3 to 26.0) |
+| Routing same as on the meaning (code at 5279f24) | 15/18 | 15/18 |
+| Routing same as on the meaning (code on main after PR #97/#106) | 15/18 | 16/18 |
+
+Case by case, only where Flix differs from turbo:
+
+| Case | Turbo heard | Flix heard | Assessment |
+|---|---|---|---|
+| SG01 | Franchise von duessig Franken | Franchise von 1'000 Franken | **fixed**: amount kept |
+| BS01 | mein Adai | mein Anteil | **fixed** |
+| BE02 | Welche Franchise werden … was ich nehme | Welche Franchise wäre … was ich nehmen soll | closer to the meaning; with the recommendation rules on main the code now routes it right |
+| LU01 | Selbstbehaltkonto maximal | Selbstbehalt kommt maximal | fixed (was ok before) |
+| BS03 | Was könnte … auf mich zu | Was kommt … auf mich zu | fixed (was ok before) |
+| SG03 | E-Bahn | Einbahnduhr | still wrong: «IBAN» lost, no refusal by the code |
+| VS03 | Kindu | Kinder | still wrong: «kündigen» lost, no handover |
+| VS02 | Röntgen | Röntgau | new small error, meaning still clear |
+
+Flix also writes amounts in Swiss style (1'000, 2'500 Fr.), which the amount parser reads.
+
+Result: Flix fixes the one amount error and one word error and keeps all amounts, at about 6 s more
+per upload on CPU. It does not fix the two guard-word errors (IBAN, kündigen), so the point below still
+holds.
+
 ## What follows
 
-- Amounts are recognised well (17/18), also in Wallis and Basel. The one miss is a dialect number word
-  without context («tuusig»).
+- Amounts are recognised well (17/18 with turbo, 18/18 with Flix), also in Wallis and Basel. The miss
+  with turbo is a dialect number word without context («tuusig»).
 - The risky errors are guard words: «IBAN» and «chindu» (kündigen). A refusal or handover must not
   depend on one word that Whisper can mishear: worth a test case each, and possibly tolerant patterns
   (e.g. «CH» followed by digits, «Kindu»/«künd…»).
