@@ -96,3 +96,15 @@ tests/      Offline unit tests (python -m unittest)
 ## License
 
 [Apache License 2.0](LICENSE)
+
+## Speech input (STT)
+
+Apertus does not take audio, so questions are transcribed first with an open-weights Whisper model
+(`deepdml/faster-whisper-large-v3-turbo-ct2`, MIT, ~1.6 GB, downloaded once into the Hugging Face cache, runs on CPU).
+Language is detected and restricted to `STT_LANGUAGES` (default `de,fr`); Swiss German comes out as Standard German.
+
+```bash
+cd src
+../.venv/bin/python -m app.demo ../data/01_basel_frage01.wav   # audio -> transcript -> pipeline
+../.venv/bin/python -m eval.stt_testset                        # all 10 CSS audios -> eval/stt_results.jsonl
+```

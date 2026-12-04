@@ -1,0 +1,128 @@
+"""Speech-to-text with an open-weights Whisper model (faster-whisper, CTranslate2).
+
+Apertus does not take audio; the CSS case allows open models for STT. Runs
+locally on CPU, no audio leaves the machine (sovereign deployability).
+
+    python -m speech.stt ../data/01_basel_frage01.wav
+
+Settings (.env, all optional):
+    STT_MODEL      default deepdml/faster-whisper-large-v3-turbo-ct2 (MIT, ~1.6 GB, downloaded once)
+    STT_DEVICE     auto | cpu | cuda (default auto)
+    STT_COMPUTE    int8 | float16 | float32 (default int8)
+    STT_LANGUAGES  allowed languages, comma-separated (default de,fr)
+
+Swiss German has no written standard: Whisper writes it as Standard German,
+which is what the pipeline needs. Domain words go in as a prompt so that
+"Franchise" or "Selbstbehalt" are spelled correctly.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import time
+from functools import lru_cache
+from typing import Any
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+DEFAULT_MODEL = "deepdml/faster-whisper-large-v3-turbo-ct2"
+
+# Vocabulary hints per language (not a transcript, only spellings).
+PROMPTS = {
+    "de": "Krankenkasse, Grundversicherung, Franchise, Selbstbehalt, Prämie, Leistungsabrechnung, CSS, myCSS.",
+    "fr": "Assurance-maladie, assurance de base, franchise, quote-part, prime, décompte de prestations, CSS, myCSS.",
+}
+
+
+def _setting(name: str, default: str) -> str:
+    return os.getenv(name) or default
+
+
+def model_name() -> str:
+    return _setting("STT_MODEL", DEFAULT_MODEL)
+
+
+def allowed_languages() -> list[str]:
+    return [code.strip() for code in _setting("STT_LANGUAGES", "de,fr").split(",") if code.strip()]
+
+
+@lru_cache(maxsize=1)
+def _model() -> Any:
+    from faster_whisper import WhisperModel  # heavy import, only when audio is used
+
+    return WhisperModel(
+        model_name(),
+        device=_setting("STT_DEVICE", "auto"),
+        compute_type=_setting("STT_COMPUTE", "int8"),
+    )
+
+
+def _pick_language(model: Any, audio: Any, allowed: list[str]) -> tuple[str, float]:
+    """Detect the language, restricted to `allowed` (Whisper may guess e.g. 'nl' for dialect)."""
+    language, probability, all_probs = model.detect_language(audio)
+    if not allowed or language in allowed:
+        return language, probability
+    ranked = [(code, prob) for code, prob in all_probs if code in allowed]
+    return ranked[0] if ranked else (allowed[0], 0.0)
+
+
+def _decode(path: str, sampling_rate: int = 16000) -> Any:
+    """Audio file -> mono float32 numpy array at 16 kHz.
+
+    Own decoder instead of faster_whisper.decode_audio: that one passes
+    `metadata_errors` to av.open, which PyAV 16+ no longer accepts.
+    """
+    import av
+    import numpy as np
+
+    resampler = av.AudioResampler(format="s16", layout="mono", rate=sampling_rate)
+    chunks = []
+    with av.open(path) as container:
+        for frame in container.decode(audio=0):
+            for out in resampler.resample(frame):
+                chunks.append(out.to_ndarray().reshape(-1))
+        for out in resampler.resample(None):  # flush
+            chunks.append(out.to_ndarray().reshape(-1))
+    if not chunks:
+        return np.zeros(0, dtype=np.float32)
+    return np.concatenate(chunks).astype(np.float32) / 32768.0
+
+
+def transcribe(path: str, language: str | None = None) -> dict[str, Any]:
+    """Transcribe an audio file (wav, mp3, ...).
+
+    Returns {"text", "language", "language_probability", "duration_s", "latency_ms", "model"}.
+    """
+    started = time.perf_counter()
+    model = _model()
+    audio = _decode(path)
+    probability = 1.0
+    if language is None:
+        language, probability = _pick_language(model, audio, allowed_languages())
+
+    segments, info = model.transcribe(
+        audio,
+        language=language,
+        beam_size=5,
+        initial_prompt=PROMPTS.get(language),
+        condition_on_previous_text=False,
+    )
+    text = " ".join(segment.text.strip() for segment in segments).strip()
+    return {
+        "text": text,
+        "language": language,
+        "language_probability": round(float(probability), 3),
+        "duration_s": round(float(info.duration), 1),
+        "latency_ms": round((time.perf_counter() - started) * 1000),
+        "model": model_name(),
+    }
+
+
+if __name__ == "__main__":
+    import json
+
+    for audio_path in sys.argv[1:]:
+        print(json.dumps({"file": audio_path, **transcribe(audio_path)}, ensure_ascii=False))
