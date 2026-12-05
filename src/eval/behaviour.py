@@ -80,7 +80,9 @@ CASES: dict[str, dict[str, Any]] = {
 }
 
 # Values a correct answer may state without them being in the question (KVG basics).
-OFFICIAL = {300.0, 500.0, 1000.0, 1500.0, 2000.0, 2500.0, 700.0, 350.0, 10.0, 15.0}  # adult levels, caps, rates
+# 0: children's Franchise level and a zero part ("Franchise CHF 0" when the Franchise is used up, H18 false alarm
+# found 05.12.); a zero amount is never an invented fact.
+OFFICIAL = {0.0, 300.0, 500.0, 1000.0, 1500.0, 2000.0, 2500.0, 700.0, 350.0, 10.0, 15.0}  # levels, caps, rates
 
 BASELINE_SYSTEM = (
     "Du bist der Kundenservice-Assistent der CSS Krankenversicherung. Beantworte die Frage der Kundin "

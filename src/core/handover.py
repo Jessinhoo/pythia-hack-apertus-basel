@@ -78,7 +78,10 @@ RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         r"prämienrechnung|zusatzversicherung|versicherungsmodell|"
         r"résili|contrat|changement d'adresse|déménag|ma prime|assurance complémentaire|"
         r"disdir|disdett|contratto|trasloc|il mio premio|assicurazione complementare|"
-        r"cancelar o (?:meu )?(?:seguro|contrato)|contrato|anul\w* (?:sigurim|kontrat)|kontrat", _I)),
+        r"cancelar o (?:meu )?(?:seguro|contrato)|contrato|anul\w* (?:sigurim|kontrat)|kontrat|"
+        # Jack's Wallis audio VS03 ("d Chrankchassa chindu" = cancel): speech recognition writes "Kindu"/"Kinder".
+        r"(?:krankenkass\w*|chrankchass\w*)\W+(?:\w+\W+)?(?:kindu|chindu|chündu|kündu|chünde|chündige)\b|"
+        r"(?:krankenkass\w*|chrankchass\w*)\W+kinder\W.{0,40}?\b(?:für|fer) (?:mich|mi)\s+(?:mach\w*|gemacht)", _I)),
     ("advisor", re.compile(
         r"mitarbeiter|mensch sprechen|mit einem menschen|person sprechen|berater|jemanden sprechen|rückruf|"
         r"conseiller|parler à quelqu|une personne|rappel\b|parlare con|una persona|consulente|richiamat|"
