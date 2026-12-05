@@ -93,7 +93,7 @@ _DAY_WORDS = {"ein": 1, "zwei": 2, "drei": 3, "vier": 4, "fünf": 5, "sechs": 6,
 _HOSPITAL = re.compile(r"(spital|stationär|hôpital|hospital|ospedal|ricover)", re.I)
 _DAYS = re.compile(
     r"\b(\d{1,3}|" + "|".join(_DAY_WORDS) + r")(?:\s*-?\s*tägig\w*|\s+(?:tage?n?|jours?|nuits?|nächte|nächt|täg|giorni|giorno|notti|days?|nights?|dias?|noites?|ditë|dite|net[ë]?)\b)", re.I)
-_CHILD = re.compile(r"\b(kind|kinder|kindes|tochter|sohn|enfant|enfants|fille|fils|bambin[oa]|figli[oa]|child|children|kid|son|daughter|criança|crianças|filho|filha|fëmij\w*|femij\w*)\b", re.I)
+_CHILD = re.compile(r"\b(kind|kinder|kindes|tochter|sohn|bueb|buebe|meitli|maitli|chind|chinder|chindli|baby|säugling|(?:mein|meinem|meinen|unser|unserem|unseren) jungen?|enfant|enfants|fille|fils|bambin[oa]|figli[oa]|child|children|kid|son|daughter|criança|crianças|filho|filha|fëmij\w*|femij\w*)\b", re.I)
 _ADULT = re.compile(r"\b(erwachsen\w*|adulte?s?|adult[oa]|adults?)\b", re.I)
 _NO = re.compile(r"^\W*(nein|nö|stimmt nicht|falsch|nicht richtig|non|pas correct|faux|no|sbagliato|não|nao|errado|jo|gabim)\b", re.I)
 _YES = re.compile(r"^\W*(ja|jawohl|genau|stimmt|richtig|korrekt|passt|oui|exact|exactement|c['’]est ça|d['’]accord"
