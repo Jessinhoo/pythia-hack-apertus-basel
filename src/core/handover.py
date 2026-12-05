@@ -37,7 +37,8 @@ CSS = "https://www.css.ch"
 CONTACT = {
     "customer_service": {"phone": "0844 277 277", "hours": {"de": "Mo–Fr 8–18 Uhr", "fr": "lu–ve 8–18 h",
                                                              "it": "lu–ve 8–18", "en": "Mon–Fri 8 am–6 pm",
-                                                             "pt": "seg–sex 8–18 h", "sq": "e hënë–e premte 8–18"}},
+                                                             "pt": "seg–sex 8–18 h", "sq": "e hënë–e premte 8–18",
+                                                             "sr": "pon–pet 8–18 h"}},
     "medical_24h": {"phone": "+41 58 277 77 77"},
     "emergency": {"phone": "144"},
     "contact_form": {"url": f"{CSS}/de/privatkunden/schnell-erledigt/hilfe-erhalten.html"},
@@ -62,7 +63,8 @@ RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         r"douleur\w* (?:à|dans) la poitrine|du mal à respirer|inconscient|crise cardiaque|urgence|"
         r"dolor\w* al petto|non riesco a respirare|svenut|incosciente|infarto|urgenza|"
         r"dor no peito|dores no peito|não consigo respirar|falta de ar|inconsciente|ataque cardíaco|emergência|"
-        r"dhimbj\w* (?:në|ne) gjoks|nuk (?:mund të|mundem të|mund te) marr frymë|s['’]marr frymë|pa ndjenja|infarkt|urgjenc|emergjenc", _I)),
+        r"dhimbj\w* (?:në|ne) gjoks|nuk (?:mund të|mundem të|mund te) marr frymë|s['’]marr frymë|pa ndjenja|infarkt|urgjenc|emergjenc|"
+        r"bol u grudima|bolovi u grudima|ne mogu (?:da )?di[sš]\w*|gu[sš]im se|bez svijesti|bez svesti|hitn\w* pomo", _I)),
     ("medical", re.compile(
         r"medizinische\w* (?:rat|beratung)|mit einem arzt sprechen|conseil médical|consulenza medica|"
         r"(?:schmerz|fieber|husten|ausschlag|übelkeit|schwindel|verletz|entzünd|symptom|medikament|tablette|\bkrank\b|erkältet)"
@@ -85,7 +87,8 @@ RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("advisor", re.compile(
         r"mitarbeiter|mensch sprechen|mit einem menschen|person sprechen|berater|jemanden sprechen|rückruf|"
         r"conseiller|parler à quelqu|une personne|rappel\b|parlare con|una persona|consulente|richiamat|"
-        r"falar com|uma pessoa|consultor|flas me|një person|këshilltar", _I)),
+        r"falar com|uma pessoa|consultor|flas me|një person|këshilltar|"
+        r"razgovarati s|razgovarala s|razgovarao s|sa osobom|s osobom|savjetnik|savetnik|sa čovjekom|s čovjekom", _I)),
     ("source", re.compile(
         r"prämien vergleichen|günstigste\w* (?:krankenkasse|prämie)|prämienrechner|prämie berechnen|"
         r"comparer les primes|calculateur de primes|calculer (?:la|ma) prime|"
@@ -250,3 +253,19 @@ def uebergabe(grund: str, zusammenfassung: str = "", language: str = "de") -> di
     summary = f"Reason: {_TOPIC[grund]}. Language: {language}." + (f" Request: {request}" if request else "")
     channel = _CHANNEL[grund]
     return {"reason": grund, "channel": channel, "contact": CONTACT[channel], "reply": reply, "summary": summary}
+
+AI_NOTICE["sr"] = ("Napomena: razgovarate s KI asistentom (prototip). Daje opće informacije o franšizi "
+                   "i participaciji od 10 %, bez ličnog savjetovanja.")
+_REPLIES["emergency"]["sr"] = ("Ovo zvuči kao hitan slučaj. Molim odmah nazovite broj za hitne slučajeve 144. "
+                               "Za medicinski savjet CSS je dostupna 24 sata dnevno: {medical}. "
+                               "Ja ne mogu dati medicinsku procjenu.")
+_REPLIES["medical"]["sr"] = ("Ne mogu procijeniti medicinska pitanja. Stručnjaci CSS savjetuju Vas 24 sata dnevno "
+                             "na {medical}. U hitnom slučaju nazovite 144.")
+_REPLIES["written"]["sr"] = ("CSS Vaš zahtjev najradije prima pismeno putem kontakt formulara: {form}. "
+                             "Telefonom služba za korisnike odgovara na {phone} ({hours}).")
+_REPLIES["contract"]["sr"] = ("Za pitanja o ugovoru ili premiji obratite se službi za korisnike na {phone} ({hours}) "
+                              "ili svojoj CSS agenciji: {agency}.")
+_REPLIES["advisor"]["sr"] = ("Rado Vas povezujem s osobom: služba za korisnike odgovara na {phone} "
+                             "({hours}), lično savjetovanje ovdje: {agency}.")
+_REPLIES["source"]["sr"] = ("Savez neutralno uspoređuje premije na {priminfo}; svoju CSS premiju "
+                            "izračunajte na css.ch. Kod franšize i participacije od 10 % pomažem Vam direktno.")

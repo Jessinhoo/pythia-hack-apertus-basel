@@ -54,6 +54,10 @@ EXAMPLES["pt"] = (
     "Tenho uma fatura de 1000 francos e uma franquia de 300. Quanto tenho de pagar?",
     "Qual é a diferença entre a franquia e a participação de 10 %?",
 )
+EXAMPLES["sr"] = (
+    "Imam račun od 1000 franaka i franšizu od 300. Koliko moram platiti?",
+    "Koja je razlika između franšize i participacije od 10 %?",
+)
 EXAMPLES["sq"] = (
     "Kam një faturë prej 1000 frangash dhe franshizë 300. Sa duhet të paguaj?",
     "Cili është ndryshimi midis franshizës dhe pjesëmarrjes 10 %?",
@@ -97,6 +101,12 @@ OFF_TOPIC["pt"] = {
     "title": "Haha, boa tentativa!",
     "hint": "Aqui tenho de passar. A Pythia só responde a perguntas sobre os custos do seguro de base: "
             "franquia, participação de 10 % e contribuição hospitalar, e o que paga de uma fatura.",
+}
+OFF_TOPIC["sr"] = {
+    "tag": "Izvan teme",
+    "title": "Haha, dobar pokušaj!",
+    "hint": "Ovdje ne mogu pomoći. Pythia odgovara samo na troškove osnovnog osiguranja: "
+            "franšiza, participacija od 10 % i doprinos za bolnicu, i koliko sami plaćate od računa.",
 }
 OFF_TOPIC["sq"] = {
     "tag": "Jashtë temës",
@@ -204,6 +214,15 @@ CALC_TEXT["pt"] = {
     "hospital": "Acresce a contribuição hospitalar: {part}.",
     "total": "Total a seu cargo: {you}. O seguro assume {insurer}.",
 }
+CALC_TEXT["sr"] = {
+    "aria": "Podjela računa: Vi plaćate {you}, osiguranje plaća {insurer}.",
+    "you": "Vi plaćate", "insurer": "Osiguranje", "summary": "Kako računam",
+    "bill": "Račun: {costs}.",
+    "franchise": "Prvo plaćate franšizu, koliko je još otvoreno: {part}.",
+    "selbstbehalt": "Od ostatka ({rest}) plaćate 10 % participacije: {part} (najviše CHF 700 godišnje, djeca CHF 350).",
+    "hospital": "Dodaje se doprinos za bolnicu: {part}.",
+    "total": "Ukupno za Vas: {you}. Osiguranje preuzima {insurer}.",
+}
 CALC_TEXT["sq"] = {
     "aria": "Ndarja e faturës: ju paguani {you}, sigurimi paguan {insurer}.",
     "you": "Ju paguani", "insurer": "Sigurimi", "summary": "Si e llogaris",
@@ -265,9 +284,10 @@ def steps_html(calc: dict[str, Any], language: str = "de") -> str:
 
 
 # --- Translation via Apertus ---------------------------------------------------------------
-LANGUAGES = {"de": "Deutsch", "fr": "Français", "it": "Italiano", "en": "English", "pt": "Português", "sq": "Shqip"}
+LANGUAGES = {"de": "Deutsch", "fr": "Français", "it": "Italiano", "en": "English", "pt": "Português", "sq": "Shqip",
+             "sr": "BHS"}
 _LANGUAGE_NAMES = {"de": "German", "fr": "French", "it": "Italian", "en": "English", "pt": "Portuguese",
-                   "sq": "Albanian"}
+                   "sq": "Albanian", "sr": "Serbian/Bosnian/Croatian (Latin script)"}
 _NUMBER = re.compile(r"\d(?:[\d'’]|[.,](?=\d))*")
 
 
