@@ -65,6 +65,13 @@ ERROR_TEXT = "Die Antwort konnte nicht erstellt werden."
 ERROR_HINT = "Bitte prüfen Sie die Verbindung und stellen Sie die Frage noch einmal."
 SOURCES = "Quellen"
 NO_SOURCES = "Keine Quelle für diese Antwort."
+# Jury simulation 05.12.: on French answers the source block still said "Quellen". pt/sq not checked by
+# native speakers.
+SOURCES_BY_LANGUAGE = {"de": SOURCES, "fr": "Sources", "it": "Fonti", "en": "Sources", "pt": "Fontes", "sq": "Burimet"}
+NO_SOURCES_BY_LANGUAGE = {
+    "de": NO_SOURCES, "fr": "Pas de source pour cette réponse.", "it": "Nessuna fonte per questa risposta.",
+    "en": "No source for this answer.", "pt": "Sem fonte para esta resposta.", "sq": "Asnjë burim për këtë përgjigje.",
+}
 ABSTAIN_TAG = "Keine Quelle"
 ABSTAIN_TEXT = "Dazu finde ich in den hinterlegten Dokumenten keine Quelle."
 ABSTAIN_HINT = (
@@ -166,27 +173,41 @@ def error_html() -> str:
 
 # Readable names for the source list (Jack's phone test 04.12.: "calc, explanation" and
 # "Franchise, Franchise" said nothing to a caller). Unknown documents keep their index title.
-CALC_SOURCE = ("Berechnung", "Rechner: Franchise, dann 10 % Selbstbehalt, höchstens CHF 700 pro Jahr")
+# The cap for children is CHF 350 (jury simulation 05.12.: a child case was computed with 350, but the line said 700).
+CALC_SOURCE = ("Berechnung", "Rechner: Franchise, dann 10 % Selbstbehalt, höchstens CHF 700 pro Jahr (Kinder CHF 350)")
+CALC_SOURCE_BY_LANGUAGE = {
+    "de": CALC_SOURCE,
+    "fr": ("Calcul", "Calculateur : franchise, puis 10 % de quote-part, au maximum CHF 700 par an (enfants CHF 350)"),
+    "it": ("Calcolo", "Calcolatore: franchigia, poi 10 % di aliquota, al massimo CHF 700 all'anno (bambini CHF 350)"),
+    "en": ("Calculation", "Calculator: deductible, then 10 % share, at most CHF 700 a year (children CHF 350)"),
+    "pt": ("Cálculo", "Calculadora: franquia, depois 10 % de participação, no máximo CHF 700 por ano (crianças CHF 350)"),
+    "sq": ("Llogaritja", "Kalkulatori: franshiza, pastaj 10 % pjesëmarrje, maksimumi CHF 700 në vit (fëmijët CHF 350)"),
+}
 DOCUMENT_NAMES = {
     "kvg_kostenbeteiligung_de.md": "Kostenbeteiligung nach KVG",
     "kvg_participation_fr.md": "Participation aux coûts (LAMal)",
 }
 
 
-def source_label(citation: dict[str, Any]) -> tuple[str, str]:
+def source_label(citation: dict[str, Any], language: str = "de") -> tuple[str, str]:
     """(document, location) as shown to the caller."""
     source = str(citation.get("source", ""))
     if source.startswith("calc"):
-        return CALC_SOURCE
+        return CALC_SOURCE_BY_LANGUAGE.get(language, CALC_SOURCE)
     name = DOCUMENT_NAMES.get(source.split("#", 1)[0]) or store.document_title(source)
     location = str(citation.get("location") or "")
     return name, "" if location == name else location
 
 
-def sources_html(citations: list[dict[str, Any]]) -> str:
+def sources_html(citations: list[dict[str, Any]], language: str = "de") -> str:
     """Source block under every answer, also when there are no sources:
-    document, location and the verbatim quote the verifier checked (each source once)."""
+    document, location and the verbatim quote the verifier checked (each source once).
+
+    Outside German the calculator's quote (a German formula) is not shown: the calculation steps
+    above already show it in the caller's language (jury simulation 05.12.). Verification is unchanged."""
     unique = list({(c.get("source"), c.get("quote")): c for c in citations}.values())
+    if language != "de":
+        unique = [dict(c, quote="") if str(c.get("source", "")).startswith("calc") else c for c in unique]
     if unique:
         items = "".join(
             f"<li><strong>{esc(name)}</strong>"
@@ -194,12 +215,13 @@ def sources_html(citations: list[dict[str, Any]]) -> str:
             + (f'<br><q class="app-quote">{esc(c["quote"])}</q>' if c.get("quote") else "")
             + "</li>"
             for c in unique
-            for name, location in [source_label(c)]
+            for name, location in [source_label(c, language)]
         )
         body = f"<ul>{items}</ul>"
     else:
-        body = f"<p>{esc(NO_SOURCES)}</p>"
-    return f'<aside class="py-sources" aria-label="{esc(SOURCES)}"><h2>{esc(SOURCES)}</h2>{body}</aside>'
+        body = f"<p>{esc(NO_SOURCES_BY_LANGUAGE.get(language, NO_SOURCES))}</p>"
+    title = SOURCES_BY_LANGUAGE.get(language, SOURCES)
+    return f'<aside class="py-sources" aria-label="{esc(title)}"><h2>{esc(title)}</h2>{body}</aside>'
 
 
 def searched_titles() -> list[str]:
@@ -271,7 +293,7 @@ def answer_html(result: dict[str, Any]) -> str:
         f'<p class="app-answer__text">{links.linkify(str(result["answer"]))}</p>'
         f'<p class="app-ai-notice">{esc(handover.AI_NOTICE.get(result.get("language"), handover.AI_NOTICE["de"]))}</p>'
         f"{calculation_html(result)}"
-        f"{sources_html(result.get('citations', []))}"
+        f"{sources_html(result.get('citations', []), str(result.get('language') or 'de'))}"
         "</article>"
     )
 
