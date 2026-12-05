@@ -36,7 +36,7 @@ Keep the files and directories as shown below — don't rename or move them.
 | `README.md` | The submission requirements |
 | `technical_report.md` | The deeper write-up: architecture, evaluation, limitations |
 | `challenge_description.md` | Complete Challenge description incl. deliverables 
-| `LICENSE` | Apache-2.0 |
+| `LICENSE` | Apache-2.0 for code; docs and deck CC-BY-4.0, datasets CDLA-Permissive-2.0 (see License) |
 | `src/` | Your code |
 
 ## Environment
@@ -86,8 +86,9 @@ All Hack Apertus projects are open-sourced. Please check our Terms & Conditions 
 For this repository that means:
 
 - **Code and model weights:** Apache-2.0, see [`LICENSE`](LICENSE).
-- **Documentation, designs, texts and presentations** (e.g. `technical_report.md`, the report PDF, the pitch deck): CC-BY-4.0.
-- **Submitted datasets:** CDLA-Permissive-2.0.
+- **Documentation, designs, texts and presentations** (e.g. `technical_report.md`, the report PDF, the pitch deck, the demo video): CC-BY-4.0.
+- **Submitted datasets** (eval sets H and C): CDLA-Permissive-2.0.
+- **Third-party data** keeps its own licence (e.g. SwissDial CC BY-NC 4.0).
 
 ## Support
 
