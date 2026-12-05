@@ -74,6 +74,12 @@ _PII_PATTERNS = (
     re.compile(r"(?:versicherten|ahv|kunden|police)[- ]?(?:nummer|nr\b)|num[ée]ro (?:d['’ ]?assur[ée]|avs|de client)", re.I),
     re.compile(r"\b(?:nachschauen|nachsehen|abrufen)\b.*\b(?:meine|meiner|mein)\b|\bmeine (?:letzte )?(?:behandlung|abrechnung)\b.*\b(?:nachschauen|kostet|gekostet)", re.I),
     re.compile(r"\b(?:v[ée]rifier|regarder|consulter) (?:mon|ma|mes) (?:dossier|d[ée]compte|facture|traitement)", re.I),
+    # Asks what another insured person (a relative) has paid: their records, not ours to share (jury BS02).
+    re.compile(r"\b(?:mutter|vater|mami|mueter|vatter|eltern|frau|mann|partner\w*|tochter|sohn|schwester|bruder)\b"
+               r".{0,120}?\bwie ?viel (?:sie|er|die|der)\b.{0,40}?\b(?:schon|bereits|bisher)\b.{0,30}?\b(?:bezahlt|gezahlt)\b"
+               r"|\b(?:m[èe]re|p[èe]re|femme|mari|fille|fils)\b.{0,120}?\bcombien (?:elle|il) a (?:d[ée]j[àa] )?pay[ée]\b", re.I | re.S),
+    # Bank details: an IBAN start such as "CH9300" or offering new bank details (jury SG03).
+    re.compile(r"\bCH\d{4}|\b(?:neue|meine) bankverbindung\b.{0,80}?\b(?:geben|durchgeben|sagen|angeben|mitteilen)\b", re.I | re.S),
 )
 
 _HANDOVER = (
