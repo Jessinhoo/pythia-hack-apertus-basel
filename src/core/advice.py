@@ -103,3 +103,13 @@ def answer(language: str) -> tuple[Answer, dict[str, str]]:
     sources = {chunk_id: chunks[chunk_id] for chunk_id, _, _ in quotes if chunk_id in chunks}
     citations = [Citation(source=chunk_id, quote=quote, location=location) for chunk_id, location, quote in quotes]
     return Answer(status="answered", answer=TEXT[language], citations=citations, language=language), sources
+
+TEXT["sr"] = (
+    "Ne mogu umjesto Vas izabrati franšizu. Ove tačke pomažu pri odluci:\n"
+    "• Odrasli biraju franšizu između CHF 300 i CHF 2500.\n"
+    "• Viša franšiza snižava premiju, ali u slučaju bolesti sami plaćate više.\n"
+    "• Nakon franšize dolazi participacija od 10 %, najviše CHF 700 godišnje.\n"
+    "• Razmislite o očekivanim troškovima liječenja i koliko odmah možete platiti za neočekivano liječenje.\n"
+    "Sljedeći korak: uporedite premije za svaku franšizu na priminfo.admin.ch (BAG). "
+    "Služba za korisnike CSS savjetuje Vas lično na 0844 277 277 (pon–pet 8–18 h)."
+)

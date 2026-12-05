@@ -9,7 +9,7 @@ Settings (.env, all optional):
     STT_MODEL      default deepdml/faster-whisper-large-v3-turbo-ct2 (MIT, ~1.6 GB, downloaded once)
     STT_DEVICE     auto | cpu | cuda (default auto)
     STT_COMPUTE    int8 | float16 | float32 (default int8)
-    STT_LANGUAGES  allowed languages, comma-separated (default de,fr,it,en,pt,sq)
+    STT_LANGUAGES  allowed languages, comma-separated (default de,fr,it,en,pt,sq,sr,hr,bs)
     STT_MODEL_DE   optional second model for German and Swiss German, e.g. a local
                    CTranslate2 conversion of Flix-AI/flix-swissgerman-full (Whisper
                    large-v3 fine-tuned on Swiss German -> Standard German, Apache-2.0).
@@ -62,7 +62,7 @@ def german_model_name() -> str | None:
 
 
 def allowed_languages() -> list[str]:
-    return [code.strip() for code in _setting("STT_LANGUAGES", "de,fr,it,en,pt,sq").split(",") if code.strip()]
+    return [code.strip() for code in _setting("STT_LANGUAGES", "de,fr,it,en,pt,sq,sr,hr,bs").split(",") if code.strip()]
 
 
 @lru_cache(maxsize=2)

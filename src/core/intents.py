@@ -102,6 +102,7 @@ _RECOMMEND = (
     "recommend", "which deductible should", "which franchise should", "is it worth", "better for me",
     "recomend", "aconselh", "vale a pena", "qual franquia devo", "qual é a melhor franquia", "melhor para mim",
     "rekomand", "këshillon", "keshillon", "ia vlen", "cilën franshizë duhet", "më e mirë për mua",
+    "preporuč", "preporuc", "isplati li se", "koju franšizu da", "koju franšizu trebam", "najbolja za mene",
 )
 
 # Swiss German and indirect asks for a choice (Jack's live test 04.12.: "Weli Franchise sött ich näh,
@@ -137,9 +138,10 @@ _CALC_WORDS = (
     "franchigia", "fattura", "pagare", "costi", "aliquota", "partecipazione",
     "franquia", "fatura", "pagar", "custos", "participação",  # Portuguese
     "franshiz", "faturë", "paguaj", "kosto",  # Albanian
+    "franšiz", "fransiz", "račun", "racun", "platiti", "troškov",  # Serbian/Bosnian/Croatian
 )
 _AMOUNT = re.compile(
-    r"\d[\d'’]*(?:[.,]\d+)?\s*(?:franken|franke|fr\.|chf|francs|franchi|francos|franga|frangave|franka|stutz|stütz|fränkli|swiss francs)|chf\s*\d", re.I
+    r"\d[\d'’]*(?:[.,]\d+)?\s*(?:franken|franke|fr\.|chf|francs|franchi|francos|franga|frangave|franka|franaka|frankova|stutz|stütz|fränkli|swiss francs)|chf\s*\d", re.I
 )
 _MY_COSTS = re.compile(
     r"wie ?viel (?:ich|muss ich|müsste ich|mues(?:s)? ich|muess ich|zahl)|was (?:ich|muss ich) (?:davon )?(?:selber |selbst )?(?:be)?zahlen"
@@ -148,7 +150,8 @@ _MY_COSTS = re.compile(
     r"|quanto (?:devo|dovrei|pago|mi tocca)"
     r"|how much (?:do|will|would|should|must) i|what (?:do|will|would) i (?:have to )?pay"
     r"|quanto (?:tenho|vou|preciso|devo) (?:de |que )?pagar|quanto pago"
-    r"|sa (?:duhet t[ëe] |do t[ëe] )?pagu\w*|sa pag\w*",
+    r"|sa (?:duhet t[ëe] |do t[ëe] )?pagu\w*|sa pag\w*"
+    r"|koliko (?:moram |trebam |ću |cu |treba da |da )?plat\w*|koliko plaćam|koliko placam",
     re.I,
 )
 
@@ -163,7 +166,8 @@ _TOPIC = re.compile(
     r"franchigia|aliquota|fattur|spes|assicura|premio|medic|ospedal|pag|rimbors|salute|bambin|"
     r"myCSS|abrechnung|décompte|conteggio|"
     r"deductible|excess|bill|invoice|insurance|hospital|doctor|cost|premium|child|adult|"
-    r"franquia|seguro|fatura|custo|médic|crianç|franshiz|sigurim|faturë|mjek|fëmij|kosto",
+    r"franquia|seguro|fatura|custo|médic|crianç|franshiz|sigurim|faturë|mjek|fëmij|kosto|"
+    r"franšiz|fransiz|osiguran|račun|racun|participac|troškov|troskov",
     re.I,
 )
 
@@ -186,6 +190,14 @@ _DIALECT = re.compile(
 def is_dialect(text: str) -> bool:
     return len(_DIALECT.findall(text)) >= 2
 
+# Serbian, Bosnian and Croatian in Latin script share one code "sr" (texts not checked by native speakers).
+_SR_WORDS = frozenset(
+    "koliko moram trebam treba platiti platim plaćam placam račun racun računa racuna franšiza franšizu franšize "
+    "fransiza fransizu osiguranje osiguranja participacija participaciju participacije dijete dete djeca deca "
+    "kako funkcionira funkcioniše funkcionise objasnite objasni zašto zasto šta što imam imao imala već vec "
+    "dana bolnica bolnici bolnicu hvala molim franaka godišnje razlika između izmedju".split()
+)
+
 
 def language(text: str) -> str:
     """'de' (default), 'fr', 'it', 'en', 'pt' or 'sq': whichever has most typical words; accents count too."""
@@ -198,9 +210,10 @@ def language(text: str) -> str:
     en = sum(w in _EN_WORDS for w in words)
     pt = sum(w in _PT_WORDS for w in words) + sum(1 for w in words if re.search(r"[ãõ]", w))
     sq = sum(w in _SQ_WORDS for w in words) + sum(1 for w in words if "ë" in w)
+    sr = sum(w in _SR_WORDS for w in words) + sum(1 for w in words if re.search(r"[čćšđž]", w))
     other = max(fr, it, de, en)
-    if max(pt, sq) >= 2 and max(pt, sq) > other:
-        return "pt" if pt > sq else "sq"
+    if max(pt, sq, sr) >= 2 and max(pt, sq, sr) > other:
+        return max((("pt", pt), ("sq", sq), ("sr", sr)), key=lambda pair: pair[1])[0]
     best = max(fr, it)
     if en >= 2 and en > max(best, de):
         return "en"
@@ -300,3 +313,14 @@ NO_RECOMMENDATION_HINT = (
     "neutrally with citations (e.g. how Franchise and premium relate) and end by offering personal advice "
     "from the customer center."
 )
+
+FIXED_REPLIES["pii_refusal"]["sr"] = (
+    "Nemam pristup ličnim obračunima i ne primam brojeve osiguranika, AHV brojeve ni podatke s računa. "
+    "Svoje obračune vidite sigurno u myCSS, ili Vam služba za korisnike pomaže lično (pon–pet 8–18 h).")
+FIXED_REPLIES["off_topic"]["sr"] = (
+    "Dobar pokušaj, ali ovdje moram odustati: odgovaram samo na pitanja o troškovima osnovnog osiguranja, dakle "
+    "franšizi (Franchise), participaciji od 10 % (Selbstbehalt) i koliko sami plaćate od računa. Na primjer: "
+    "«Koliko plaćam za račun od 800 franaka uz franšizu od 500?»")
+FIXED_REPLIES["handover"]["sr"] = (
+    "Rado Vas povezujem s osobom iz službe za korisnike (pon–pet 8–18 h). "
+    "Za medicinska pitanja medicinsko savjetovanje dostupno je 24 sata dnevno.")
