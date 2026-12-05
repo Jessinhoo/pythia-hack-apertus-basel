@@ -148,6 +148,26 @@ h2 strong, h1 strong { font-weight: 700; }
 .compact .card ul { gap: 8px; }
 /* Slide 9 */
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 52px; }
+/* Slide 2: clock */
+.clock { position: absolute; right: 120px; top: 70px; font-size: 150px; font-weight: 300; color: var(--gray-200); letter-spacing: -2px; line-height: 1; }
+.bill .row.total .mark { font-size: 52px; }
+/* One more thing: teaser before slide 11 */
+.omt { background: var(--gradient); color: var(--white); justify-content: center; align-items: center; }
+.omt::before { display: none; }
+.omt h1 { font-size: 168px; font-weight: 700; letter-spacing: -2px; }
+/* Slide 11: reveal */
+.reveal { background: var(--gradient); color: var(--white); }
+.reveal::before { display: none; }
+.reveal .eyebrow { color: rgba(255,255,255,.8); }
+.reveal h2 { max-width: 1700px; }
+.langs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 48px; }
+.lang { background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.28); border-radius: 8px; padding: 32px 34px; white-space: nowrap; gap: 16px;
+  display: flex; justify-content: space-between; align-items: baseline; }
+.lang .n { font-size: 36px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.lang .v { font-size: 30px; font-weight: 700; color: var(--white); }
+.reveal .small { color: rgba(255,255,255,.82); }
+.reveal .footer { color: rgba(255,255,255,.7); border-top-color: rgba(255,255,255,.3); }
+.reveal .closing { margin-top: 36px; font-size: 40px; }
 /* Slide 10 */
 .ask .num { font-size: 72px; font-weight: 300; color: var(--cyan-500); line-height: 1; margin-bottom: 18px; }
 .closing { margin-top: 44px; font-size: 44px; font-weight: 300; }
@@ -174,8 +194,9 @@ h2 strong, h1 strong { font-weight: 700; }
 
 <!-- 2. Lea -->
 <section class="slide">
+  <div class="clock">21:07</div>
   <div class="eyebrow">Das Problem</div>
-  <h2>Lea, 26, erste eigene Grundversicherung. Es ist 21 Uhr, die erste Abrechnung ist da.</h2>
+  <h2 style="max-width:1280px">Lea, 26, erste eigene Grundversicherung. Abends ist die erste Abrechnung da.</h2>
   <div class="body">
     <div class="col" style="justify-content:center">
       <p class="quote">«Meine Franchise ist 300. Wieso soll ich 370 zahlen?»</p>
@@ -243,7 +264,7 @@ h2 strong, h1 strong { font-weight: 700; }
 <!-- 5. Measurement -->
 <section class="slide">
   <div class="eyebrow">Messung</div>
-  <h2>Mit Rechner, Quellen und Prüfer: <strong>richtige Beträge und immer eine Quelle.</strong></h2>
+  <h2><strong>0.988</strong> statt 0.61. Gemessen, nicht geschätzt.</h2>
   <div class="body" style="gap:96px">
     <div class="col" style="flex:1.4; justify-content:center">
       <div class="metric"><div class="label">Beträge richtig</div>
@@ -358,22 +379,28 @@ h2 strong, h1 strong { font-weight: 700; }
   <div class="footer"><span data-k="product"></span><span>10</span></div>
 </section>
 
-<!-- 11. Outlook: one more thing (text: Tim, Pitch_Texte_Tim_05-12 b) -->
-<section class="slide">
+<!-- 10b. One more thing: teaser, Jack says the line, then click to slide 11 -->
+<section class="slide omt">
+  <h1>One more thing</h1>
+</section>
+
+<!-- 11. One more thing: reveal. Same bill (1000/300) checked live in every language via the main link, log Tim 05.12. 09:19-09:57 -->
+<section class="slide reveal">
   <div class="eyebrow">One more thing</div>
-  <h2>Für alle, die in der Schweiz versichert sind.</h2>
-  <div class="grid2">
-    <div class="card"><h3>Mehr Sprachen</h3><ul>
-      <li>Live heute: <strong data-k="languagesLive"></strong></li>
-      <li>Als Nächstes: <span data-k="languagesNext"></span></li>
-      <li>Ehrlich: Die neuen Texte sind noch nicht von Muttersprachigen geprüft. Das wäre der erste Schritt mit der CSS.</li></ul></div>
-    <div class="card"><h3>Nachfass nach dem Gespräch</h3><ul>
-      <li>Zusammenfassung per Mail oder WhatsApp, mit Rechnung, Quellen und nächsten Schritten</li>
-      <li>Rückruf oder Beratungstermin direkt aus dem Gespräch</li>
-      <li><strong>Nur mit Einwilligung.</strong> Ohne Einwilligung wird nichts gespeichert und nichts verschickt.</li>
-      <li>Beraten tut ein Mensch: keine Produkt- oder Franchise-Empfehlung durch den Bot.</li></ul></div>
+  <h2>Eine Rechnung. Neun Sprachen. <strong>Immer CHF 370.</strong></h2>
+  <div class="langs">
+    <div class="lang"><span class="n">Schwiizerdütsch</span><span class="v">CHF 370</span></div>
+    <div class="lang"><span class="n">Deutsch</span><span class="v">CHF 370</span></div>
+    <div class="lang"><span class="n">Français</span><span class="v">CHF 370</span></div>
+    <div class="lang"><span class="n">Italiano</span><span class="v">CHF 370</span></div>
+    <div class="lang"><span class="n">English</span><span class="v">CHF 370</span></div>
+    <div class="lang"><span class="n">Português</span><span class="v">CHF 370</span></div>
+    <div class="lang"><span class="n">Shqip</span><span class="v">CHF 370</span></div>
+    <div class="lang"><span class="n" style="font-size:28px">Srpski · Bosanski · Hrvatski</span><span class="v">CHF 370</span></div>
+    <div class="lang"><span class="n">Español</span><span class="v">CHF 370</span></div>
   </div>
-  <p class="closing"><strong data-k="product"></strong>: verständlich, nachprüfbar, in der Schweiz.</p>
+  <p class="small" style="margin-top:28px">Gleicher Rechner, gleiche Quellen, Notfall 144 in jeder Sprache. Neu dazu: Zusammenfassung per Mail oder WhatsApp, nur mit Einwilligung. Ehrlich: Die neuen Sprachen sind noch nicht von Muttersprachigen geprüft, Rätoromanisch fehlt.</p>
+  <p class="closing">Nächster Schritt: <strong>vier Wochen Pilot mit der CSS.</strong></p>
   <div class="footer"><span data-k="product"></span><span>11</span></div>
 </section>
 
