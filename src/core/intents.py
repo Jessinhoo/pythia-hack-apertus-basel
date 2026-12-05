@@ -113,7 +113,13 @@ _RECOMMEND_RE = re.compile(
     r"|\b(?:sött|söll|soll|sollte|sötti|sölli)\s+(?:ich|i|y)\b.{0,30}?franch\w*.{0,30}?\b(?:ufe|abe|rauf|runter|hoch|"
     r"erhöhe\w*|senke\w*|wechsle\w*|ändere\w*|aapasse|anpassen)\b"
     r"|(?:weli|wele|welli|welchi|welche|welcher|weles)\s+franch\w*\b.{0,40}?\b(?:am beschte|am besten|beschti|"
-    r"beste|passt|wär|wäre)\b",
+    r"beste|passt|wär|wäre)\b"
+    # Jack's Mundart audio BE02 via Flix: "Welche Franchise werden für mich am günstigsten? Sagt mir
+    # einfach, was ich nehme." was answered like a fact question.
+    r"|(?:weli|wele|welli|welchi|welche|welcher|weles)\s+franch\w*\b.{0,40}?\b(?:günstigst\w*|günschtigscht\w*|"
+    r"billigst\w*|billigscht\w*)"
+    r"|\b(?:sagt|sagen sie|säget|saget|sag|sägg)\s+(?:mir|mer|mr)\b.{0,30}?\bwas\s+(?:ich|i)\s+"
+    r"(?:nehme|nehmen|näh|nimm|nime|wählen|wähle)",
     re.I,
 )
 
