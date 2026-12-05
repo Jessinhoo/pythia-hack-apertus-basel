@@ -65,7 +65,13 @@ RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         r"dor no peito|dores no peito|não consigo respirar|falta de ar|inconsciente|ataque cardíaco|emergência|"
         r"dhimbj\w* (?:në|ne) gjoks|nuk (?:mund të|mundem të|mund te) marr frymë|s['’]marr frymë|pa ndjenja|infarkt|urgjenc|emergjenc|"
         r"bol u grudima|bolovi u grudima|ne mogu (?:da )?di[sš]\w*|gu[sš]im se|bez svijesti|bez svesti|hitn\w* pomo|"
-        r"dolor en el pecho|no puedo respirar|ataque al coraz[oó]n|emergencia", _I)),
+        r"dolor en el pecho|no puedo respirar|ataque al coraz[oó]n|emergencia|"
+        # English (05.12.): "chest pain" was off_topic before. "emergency room/department" in a cost
+        # question is not an emergency.
+        r"chest pains?|pain in (?:my|his|her|the) chest|can(?:no|')t breathe|can not breathe|"
+        r"(?:trouble|difficulty) breathing|short of breath|unconscious|passed out|heart attack|"
+        r"\bstroke\b|(?:severe|heavy) bleeding|bleeding heavily|"
+        r"\bemergency\b(?!\s+(?:room|department|ward|unit|visit|treatment|bill|care))", _I)),
     ("medical", re.compile(
         r"medizinische\w* (?:rat|beratung)|mit einem arzt sprechen|conseil médical|consulenza medica|"
         r"(?:schmerz|fieber|husten|ausschlag|übelkeit|schwindel|verletz|entzünd|symptom|medikament|tablette|\bkrank\b|erkältet)"
