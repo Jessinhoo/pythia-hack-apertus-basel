@@ -450,6 +450,8 @@ def run(question: str, *, small: bool = False, max_steps: int = MAX_STEPS) -> di
     ]
     if intent == "no_recommendation":
         messages[0]["content"] += "\n\n" + intents.NO_RECOMMENDATION_HINT
+    elif intent == "answer" and intents.YEAR_END.search(question):
+        messages[0]["content"] += "\n\n" + intents.YEAR_END_HINT
     elif intent == "calculate":
         messages[0]["content"] += "\n\nThe user asks about amounts: call calculate_cost_share."
     # Seen with hosted Apertus 70B: an English question was answered in German, because the

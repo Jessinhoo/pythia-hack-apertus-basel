@@ -322,6 +322,20 @@ FIXED_REPLIES["handover"]["sq"] = (
     "Ju lidh me kënaqësi me një person nga shërbimi i klientëve (e hënë–e premte 8–18). "
     "Për pyetje mjekësore, këshillimi mjekësor është i disponueshëm 24 orë në ditë.")
 
+# Jury simulation 05.12. (ZH02): for an accident on 30 December with hospital until 4 January, Apertus
+# wrote "everything falls into the year of the accident", although the retrieved BAG chunk says the
+# opposite. Questions across the turn of the year get the rule from the sources next to the question.
+YEAR_END = re.compile(
+    r"(?=.*\b(?:dez(?:ember|ämber)|december|décembre|dicembre)\b)(?=.*\b(?:jan(?:uar|uary|vier)|gennaio)\b)"
+    r"|jahreswechsel|jahresende|übers jahr|tournant de l'année|fin d'année|fine anno", re.I | re.S)
+YEAR_END_HINT = (
+    "The question is about the turn of the year. Rule from the sources (BAG FAQ, KVV): Franchise and "
+    "Selbstbehalt count by the date of treatment, not by the date of the bill or of the payment. Treatment "
+    "days in December count towards the old year, treatment days in January towards the new year. A treatment "
+    "or hospital stay over New Year is split between the two years, so the cost share can be due in both "
+    "years. Never say that everything falls into one year."
+)
+
 NO_RECOMMENDATION_HINT = (
     "The user asks for a personal recommendation. Do NOT recommend a choice. Explain the relevant facts "
     "neutrally with citations (e.g. how Franchise and premium relate) and end by offering personal advice "
