@@ -54,7 +54,9 @@ MAX_SESSIONS = 1000
 
 # The English "1,500" (comma + exactly three digits) and the French "1 000" are
 # thousands separators; a decimal comma ("12,50") has at most two digits.
-_NUM = r"(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?(?!\d)|\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?![\d.,])|\d[\d'’]*(?:[.,]\d+)?)"
+# "2.000" (Italian/German thousands dot, jury simulation 05.12.: read as CHF 2) is 2000: an amount
+# in francs never has three decimals.
+_NUM = r"(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?(?!\d)|\d{1,3}(?:\.\d{3})+(?![\d,]|\.\d)|\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?![\d.,])|\d[\d'’]*(?:[.,]\d+)?)"
 _NUMBER = re.compile(_NUM + r"(?!\s*%|[\d'’])")
 _USED = re.compile(
     r"(?:bereits|schon|déjà|già|already)\D{0,40}?" + _NUM + r"(?:\.[–-])?\s*(?:franken|chf|fr\.?|francs|franchi)?\s*"
@@ -240,6 +242,8 @@ def _to_number(text: str) -> float:
     text = re.sub(r"[ '’\u00a0\u202f]", "", text)
     if re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?", text):
         return float(text.replace(",", ""))
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", text):
+        return float(text.replace(".", ""))
     return float(text.replace(",", "."))
 
 

@@ -118,5 +118,23 @@ class RentiertTest(unittest.TestCase):
         self.assertNotEqual(intents.classify("Lohnt es sich, die Rechnung einzureichen?"), "no_recommendation")
 
 
+class DotThousandsTest(unittest.TestCase):
+    """Jury simulation 05.12.: "fattura di 2.000 franchi" was read as CHF 2, the bot asked for the bill."""
+
+    def test_dot_as_thousands_separator(self):
+        from core import dialog
+        for q, costs in (("Ho una franchigia di 300 franchi e una fattura di 2.000 franchi. Quanto pago?", 2000),
+                         ("Franchise 300, Rechnung 12.500 Franken, was zahle ich?", 12500),
+                         ("Franchise 300, Rechnung 1.234.000 Franken?", 1234000)):
+            with self.subTest(q=q):
+                self.assertEqual(dialog.extract(q)[0]["costs"], costs)
+
+    def test_decimals_stay_decimals(self):
+        from core import dialog
+        self.assertEqual(dialog.extract("Franchise 300, Rechnung 450.50 Franken")[0]["costs"], 450.5)
+        self.assertEqual(dialog.extract("Franchise 300, Rechnung 1'000.- Franken")[0]["costs"], 1000)
+        self.assertEqual(dialog.extract("franchise 1000, facture 1500,50 francs")[0]["costs"], 1500.5)
+
+
 if __name__ == "__main__":
     unittest.main()
