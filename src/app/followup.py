@@ -16,6 +16,7 @@ native speakers.
 
 from __future__ import annotations
 
+import html
 from datetime import datetime
 from typing import Any, Callable
 from urllib.parse import quote
@@ -289,3 +290,144 @@ def whatsapp_link(history: list[dict[str, Any]], language: str | None = None, la
     language = language or language_of(history)
     body = _fit(history, language, label, WHATSAPP_LIMIT, lambda s: quote(s, safe=""))
     return f"https://wa.me/?text={quote(body, safe='')}"
+
+
+# --- Printable page (PDF via the browser's "Save as PDF") and a requested appointment ---------------
+# The live server has no PDF library; a self-contained HTML page with a print button gives the same
+# result on laptop and phone without a new dependency (05.12.2026, Tim/Jack: "Zusammenfassung als PDF").
+# The appointment is a request, not a booking: Pythia has no access to the CSS calendar. The caller
+# copies the prepared text into the CSS contact form (or sends it by own mail); the CSS confirms.
+
+EXTRA: dict[str, dict[str, str]] = {
+    "de": {"pdf": "Als PDF speichern (Druckansicht)", "print": "Drucken / als PDF speichern",
+           "appt_title": "Wunschtermin für eine Beratung", "appt_day": "Wunschtag", "appt_slot": "Zeitfenster",
+           "am": "Vormittag", "pm": "Nachmittag", "appt_channel": "Wie?", "callback": "Rückruf",
+           "visit": "Gespräch in einer Agentur", "appt_text": "Ihr vorbereiteter Text (kopieren und ins Kontaktformular einfügen):",
+           "appt_form": "Kontaktformular der CSS öffnen", "appt_mail": "Per eigener Mail senden",
+           "appt_note": "Das ist eine Anfrage, keine Buchung: Der Termin gilt erst, wenn die CSS ihn bestätigt. Pythia speichert und sendet nichts.",
+           "appt_subject": "Anfrage Beratungstermin", "appt_line": "Ich wünsche eine Beratung zu Franchise und Selbstbehalt: {channel}, am {day}, {slot}."},
+    "fr": {"pdf": "Enregistrer en PDF (aperçu)", "print": "Imprimer / enregistrer en PDF",
+           "appt_title": "Rendez-vous souhaité pour un conseil", "appt_day": "Jour souhaité", "appt_slot": "Plage horaire",
+           "am": "Matin", "pm": "Après-midi", "appt_channel": "Comment ?", "callback": "Rappel téléphonique",
+           "visit": "Entretien en agence", "appt_text": "Votre texte préparé (à copier dans le formulaire de contact) :",
+           "appt_form": "Ouvrir le formulaire de contact CSS", "appt_mail": "Envoyer par mon e-mail",
+           "appt_note": "Ceci est une demande, pas une réservation : le rendez-vous n'est valable qu'après confirmation par la CSS. Pythia n'enregistre et n'envoie rien.",
+           "appt_subject": "Demande de rendez-vous conseil", "appt_line": "Je souhaite un conseil sur la franchise et la quote-part : {channel}, le {day}, {slot}."},
+    "it": {"pdf": "Salva come PDF (anteprima)", "print": "Stampa / salva come PDF",
+           "appt_title": "Appuntamento desiderato per una consulenza", "appt_day": "Giorno desiderato", "appt_slot": "Fascia oraria",
+           "am": "Mattina", "pm": "Pomeriggio", "appt_channel": "Come?", "callback": "Richiamata",
+           "visit": "Colloquio in agenzia", "appt_text": "Il testo preparato (da copiare nel modulo di contatto):",
+           "appt_form": "Apri il modulo di contatto CSS", "appt_mail": "Invia con la mia e-mail",
+           "appt_note": "È una richiesta, non una prenotazione: l'appuntamento vale solo dopo la conferma della CSS. Pythia non salva e non invia nulla.",
+           "appt_subject": "Richiesta appuntamento consulenza", "appt_line": "Desidero una consulenza su franchigia e aliquota percentuale: {channel}, il {day}, {slot}."},
+    "en": {"pdf": "Save as PDF (print view)", "print": "Print / save as PDF",
+           "appt_title": "Preferred appointment for advice", "appt_day": "Preferred day", "appt_slot": "Time window",
+           "am": "Morning", "pm": "Afternoon", "appt_channel": "How?", "callback": "Call back",
+           "visit": "Meeting at an agency", "appt_text": "Your prepared text (copy it into the contact form):",
+           "appt_form": "Open the CSS contact form", "appt_mail": "Send by my own e-mail",
+           "appt_note": "This is a request, not a booking: the appointment only stands once the CSS confirms it. Pythia stores and sends nothing.",
+           "appt_subject": "Request for an advice appointment", "appt_line": "I would like advice on the deductible and co-payment: {channel}, on {day}, {slot}."},
+    "pt": {"pdf": "Guardar como PDF (pré-visualização)", "print": "Imprimir / guardar como PDF",
+           "appt_title": "Marcação desejada para aconselhamento", "appt_day": "Dia desejado", "appt_slot": "Período",
+           "am": "Manhã", "pm": "Tarde", "appt_channel": "Como?", "callback": "Chamada de volta",
+           "visit": "Conversa numa agência", "appt_text": "O seu texto preparado (copie para o formulário de contacto):",
+           "appt_form": "Abrir o formulário de contacto da CSS", "appt_mail": "Enviar pelo meu e-mail",
+           "appt_note": "É um pedido, não uma marcação: só fica válido depois de a CSS confirmar. A Pythia não guarda nem envia nada.",
+           "appt_subject": "Pedido de marcação de aconselhamento", "appt_line": "Gostaria de aconselhamento sobre a franquia e a participação: {channel}, no dia {day}, {slot}."},
+    "sq": {"pdf": "Ruaj si PDF (pamje printimi)", "print": "Printo / ruaj si PDF",
+           "appt_title": "Termin i dëshiruar për këshillim", "appt_day": "Dita e dëshiruar", "appt_slot": "Orari",
+           "am": "Paradite", "pm": "Pasdite", "appt_channel": "Si?", "callback": "Të më telefonojnë",
+           "visit": "Takim në një agjenci", "appt_text": "Teksti juaj i përgatitur (kopjojeni në formularin e kontaktit):",
+           "appt_form": "Hap formularin e kontaktit të CSS", "appt_mail": "Dërgo me emailin tim",
+           "appt_note": "Kjo është një kërkesë, jo rezervim: termini vlen vetëm pasi ta konfirmojë CSS. Pythia nuk ruan dhe nuk dërgon asgjë.",
+           "appt_subject": "Kërkesë për termin këshillimi", "appt_line": "Dëshiroj këshillim për franshizën dhe pjesëmarrjen: {channel}, më {day}, {slot}."},
+    "sr": {"pdf": "Sačuvaj kao PDF (pregled za štampu)", "print": "Štampaj / sačuvaj kao PDF",
+           "appt_title": "Željeni termin za savjetovanje", "appt_day": "Željeni dan", "appt_slot": "Vrijeme",
+           "am": "Prijepodne", "pm": "Poslijepodne", "appt_channel": "Kako?", "callback": "Povratni poziv",
+           "visit": "Razgovor u agenciji", "appt_text": "Vaš pripremljeni tekst (kopirajte ga u kontakt formular):",
+           "appt_form": "Otvori kontakt formular CSS-a", "appt_mail": "Pošalji svojim e-mailom",
+           "appt_note": "Ovo je zahtjev, ne rezervacija: termin važi tek kada ga CSS potvrdi. Pythia ništa ne čuva i ne šalje.",
+           "appt_subject": "Zahtjev za termin savjetovanja", "appt_line": "Želim savjet o franšizi i učešću: {channel}, dana {day}, {slot}."},
+    "es": {"pdf": "Guardar como PDF (vista de impresión)", "print": "Imprimir / guardar como PDF",
+           "appt_title": "Cita deseada para asesoramiento", "appt_day": "Día deseado", "appt_slot": "Franja horaria",
+           "am": "Mañana", "pm": "Tarde", "appt_channel": "¿Cómo?", "callback": "Que me llamen",
+           "visit": "Reunión en una agencia", "appt_text": "Su texto preparado (cópielo en el formulario de contacto):",
+           "appt_form": "Abrir el formulario de contacto de la CSS", "appt_mail": "Enviar con mi e-mail",
+           "appt_note": "Es una solicitud, no una reserva: la cita solo vale cuando la CSS la confirma. Pythia no guarda ni envía nada.",
+           "appt_subject": "Solicitud de cita de asesoramiento", "appt_line": "Deseo asesoramiento sobre la franquicia y la participación: {channel}, el {day}, {slot}."},
+}
+for _language, _texts in EXTRA.items():
+    TEXT[_language].update(_texts)
+
+
+def _esc(value: str) -> str:
+    return html.escape(value, quote=True)
+
+
+def html_page(history: list[dict[str, Any]], language: str | None = None, label: Labeler | None = None,
+              now: datetime | None = None) -> str:
+    """Self-contained printable page of the summary; the browser saves it as PDF ("Print" > "Save as PDF")."""
+    language = language or language_of(history)
+    t = text(language)
+    lines = summary(history, language, label, now=now).split("\n")
+    title, stamp, body = lines[0], lines[1], lines[2:]
+    parts: list[str] = []
+    in_list = False
+    for line in body:
+        is_item = line.startswith("  - ") or line.startswith("- ")
+        if in_list and not is_item:
+            parts.append("</ul>")
+            in_list = False
+        if not line.strip():
+            continue
+        if is_item:
+            if not in_list:
+                parts.append("<ul>")
+                in_list = True
+            parts.append(f"<li>{_esc(line.lstrip(' -'))}</li>")
+        elif line.rstrip(".").isdigit():
+            parts.append(f"<h2>{_esc(line)}</h2>")
+        elif line.rstrip().endswith(":") and len(line) < 60:
+            parts.append(f"<h3>{_esc(line.rstrip(':'))}</h3>")
+        else:
+            parts.append(f"<p>{_esc(line)}</p>")
+    if in_list:
+        parts.append("</ul>")
+    content = "\n".join(parts)
+    return f"""<!DOCTYPE html>
+<html lang="{_esc(language)}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{_esc(title)}</title>
+<style>
+ body{{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:#1d1d1b;max-width:760px;margin:24px auto;padding:0 20px;line-height:1.5}}
+ header{{border-bottom:3px solid #003c71;margin-bottom:16px;padding-bottom:8px}}
+ h1{{color:#003c71;font-size:1.4em;margin:0}} .stamp{{color:#666;font-size:.9em}}
+ h2{{color:#003c71;font-size:1.1em;margin-top:20px}} h3{{font-size:1em;margin:12px 0 4px}}
+ p{{margin:4px 0}} ul{{margin:4px 0 8px 20px;padding:0}}
+ button{{background:#003c71;color:#fff;border:0;border-radius:6px;padding:10px 16px;font-size:1em;cursor:pointer;margin:8px 0 16px}}
+ @media print{{button{{display:none}} body{{margin:0}}}}
+</style></head><body>
+<header><h1>{_esc(title)}</h1><div class="stamp">{_esc(stamp)}</div></header>
+<button onclick="window.print()">{_esc(t["print"])}</button>
+{content}
+</body></html>"""
+
+
+def appointment_text(history: list[dict[str, Any]], day: str, slot: str, channel: str,
+                     language: str | None = None, label: Labeler | None = None) -> str:
+    """Prepared request for a CSS advisor: preferred day, time window, channel, short summary.
+    No name, phone or address: the caller adds them in the CSS form."""
+    language = language or language_of(history)
+    t = text(language)
+    request = t["appt_line"].format(channel=t[channel], day=day, slot=t[slot])
+    return request + "\n\n" + summary(history, language, label, short=True)
+
+
+def appointment_mail(history: list[dict[str, Any]], day: str, slot: str, channel: str,
+                     language: str | None = None, label: Labeler | None = None) -> str:
+    """mailto: link with the request; no recipient, the caller chooses it."""
+    language = language or language_of(history)
+    body = appointment_text(history, day, slot, channel, language, label)
+    while len(quote(body, safe="")) > MAIL_LIMIT and len(body) > 200:
+        body = body[: int(len(body) * 0.9)].rstrip() + " …"
+    return f"mailto:?subject={quote(text(language)['appt_subject'], safe='')}&body={quote(body, safe='')}"

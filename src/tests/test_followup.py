@@ -101,6 +101,13 @@ class FollowupFlowTest(unittest.TestCase):
         urls = [str(b.proto.url) for b in at.get("link_button")]
         self.assertTrue(any(u.startswith("mailto:") for u in urls))
         self.assertTrue(any(u.startswith("https://wa.me/") for u in urls))
+        # printable page (PDF via the browser) and the appointment request, also only after consent
+        self.assertIn("followup_pdf", [b.key for b in at.get("download_button")])
+        self.assertTrue(any("Rückruf" in unquote(u) for u in urls if u.startswith("mailto:")))
+        at.radio(key="followup_channel").set_value("visit").run()
+        self.assertFalse(at.exception)
+        urls = [str(b.proto.url) for b in at.get("link_button")]
+        self.assertTrue(any("Agentur" in unquote(u) for u in urls if u.startswith("mailto:")))
 
 
 if __name__ == "__main__":
