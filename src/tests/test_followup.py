@@ -95,7 +95,8 @@ class FollowupFlowTest(unittest.TestCase):
         at.button(key="ask").click().run()
         self.assertFalse(at.exception)
         self.assertEqual(len(at.session_state["history"]), 1)
-        self.assertEqual(len(at.get("link_button")), 2)  # advice links only, no mail/WhatsApp yet
+        self.assertEqual(len(at.get("link_button")), 1)  # agency link only, no mail/WhatsApp yet
+        self.assertTrue(any("tel:+41844277277" in h.proto.body for h in at.get("html")))  # help popover
         at.checkbox(key="followup_consent").check().run()
         self.assertFalse(at.exception)
         urls = [str(b.proto.url) for b in at.get("link_button")]

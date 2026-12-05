@@ -98,6 +98,17 @@ HELP_LINES = (
     ("24h medizinische Beratung", "+41 58 277 77 77", "tel:+41582777777"),
     ("Notruf", "144", "tel:144"),
 )
+# Button and card texts per language (de/fr/it/en); numbers stay as above. Others fall back to German.
+HELP_TEXT = {
+    "de": ("Benötigen Sie Hilfe?", "Hilfe erhalten",
+           ("Contact Center (Mo–Fr, 8 bis 18 Uhr)", "24h medizinische Beratung", "Notruf")),
+    "fr": ("Besoin d'aide ?", "Obtenir de l'aide",
+           ("Contact Center (lu–ve, 8 à 18 h)", "Conseil médical 24h/24", "Urgences")),
+    "it": ("Ha bisogno di aiuto?", "Ottenere aiuto",
+           ("Contact Center (lu–ve, 8–18)", "Consulenza medica 24 ore su 24", "Emergenza")),
+    "en": ("Need help?", "Get help",
+           ("Contact Center (Mon–Fri, 8 am to 6 pm)", "24h medical advice", "Emergency")),
+}
 FOOTER = "Team Pythia · Hack Apertus Basel 2026 · Prototyp, kein offizielles Angebot der CSS"
 EXAMPLES_LABEL = "Probieren Sie zum Beispiel"
 TRANSLATE_LABEL = "Antwort übersetzen"
@@ -145,16 +156,30 @@ def header() -> None:
     )
 
 
-def help_html() -> str:
+def help_html(language: str = "de") -> str:
+    """Card in the help popover (myCSS style): title, then one tappable tel: row per number."""
+    _, title, labels = HELP_TEXT.get(language, HELP_TEXT["de"])
     rows = "".join(
-        f'<a href="{esc(href)}"><span>{esc(label)}</span><span>{esc(number)}</span></a>'
-        for label, number, href in HELP_LINES
+        f'<a href="{esc(href)}"><span>{esc(label)}<br><strong>{esc(number)}</strong></span>'
+        '<span class="app-help__arrow" aria-hidden="true">›</span></a>'
+        for label, (_, number, href) in zip(labels, HELP_LINES)
     )
-    return f'<nav class="app-help" aria-label="{esc(HELP_TITLE)}"><p class="app-help__title">{esc(HELP_TITLE)}</p>{rows}</nav>'
+    return (f'<nav class="app-help" aria-label="{esc(title)}" lang="{esc(language)}">'
+            f'<p class="app-help__title">{esc(title)}</p>{rows}</nav>')
+
+
+def help_button(language: str, key: str) -> None:
+    """Same «Benötigen Sie Hilfe?» button everywhere (Tim, 05.12.); the numbers open in a popover."""
+    label = HELP_TEXT.get(language, HELP_TEXT["de"])[0]
+    with st.container(key=key):
+        with st.popover(label, icon=":material/call:"):
+            st.html(help_html(language))
 
 
 def footer() -> None:
-    st.html(f'<footer class="app-band app-band--footer">{help_html()}<p>{esc(FOOTER)}</p></footer>')
+    with st.container(key="footer_help"):
+        help_button("de", "help_footer")
+    st.html(f'<footer class="app-band app-band--footer"><p>{esc(FOOTER)}</p></footer>')
 
 
 def loading_html(text: str = LOADING) -> str:
@@ -459,7 +484,7 @@ def followup_box(history: list[dict[str, Any]]) -> None:
                 f'<p>{esc(t["advice_text"])}</p></div>'
             )
             with st.container(horizontal=True, key="followup_advice"):
-                st.link_button(t["contact"], followup.CONTACT_FORM)
+                help_button(language, "help_followup")
                 st.link_button(t["agency"], followup.AGENCIES)
             if agreed:  # the request carries the summary: only after consent, like mail/WhatsApp
                 st.html(f'<p lang="{esc(language)}"><strong>{esc(t["appt_title"])}</strong></p>')
@@ -561,6 +586,10 @@ def main() -> None:
     # Not an st.form: a recorder inside a form would only report on submit, and speech
     # is the main input, so the microphone sits in the card next to the buttons.
     with st.container(border=True, key="ask_form"):
+        # Status and «Erkannt mit …» above the field, so a phone shows them without scrolling (Tim, 05.12.).
+        stt_slot = st.empty()
+        if st.session_state.get("heard"):
+            st.html(heard_html(st.session_state["heard"]))
         question = st.text_area(LABEL_QUESTION, key="question", height=120, placeholder=PLACEHOLDER)
         with st.container(horizontal=True, key="ask_row"):
             asked = st.button(BTN_ASK, type="primary", key="ask")
@@ -570,11 +599,6 @@ def main() -> None:
         # The jury also tests with audio files (CSS workshop, 04.12.).
         uploaded = st.file_uploader(LABEL_UPLOAD, type=[s.lstrip(".") for s in AUDIO_TYPES],
                                     key=f"uploaded_{st.session_state.get('recorder_round', 0)}")
-        if st.session_state.get("heard"):
-            st.html(heard_html(st.session_state["heard"]))
-        # Status right under the microphone from the end of a recording until the text is in the field;
-        # the answer slot further down would sit out of sight on a phone.
-        stt_slot = st.empty()
 
     amount_check = st.session_state.get("amount_check")
     amount_lang = st.session_state.get("amount_lang", "de")
