@@ -72,7 +72,7 @@ SYSTEM_JSON = (
 
 
 LANGUAGE_NAMES = {"de": "German", "fr": "French", "it": "Italian", "en": "English", "pt": "Portuguese",
-                  "sq": "Albanian", "sr": "Serbian/Bosnian/Croatian (Latin script)"}
+                  "sq": "Albanian", "sr": "Serbian/Bosnian/Croatian (Latin script)", "es": "Spanish"}
 
 
 def tool_mode() -> str:
@@ -354,13 +354,15 @@ _OTHER_TERMS = {
     "franšiz": "Franchise", "fransiz": "Franchise", "participac": "Selbstbehalt", "račun": "Rechnung Kosten",
     "bolnic": "Spitalbeitrag Spital", "dijete": "Kinder", "djec": "Kinder", "najviše": "höchstens",
     "osiguran": "Grundversicherung",
+    "franquicia": "Franchise", "copago": "Selbstbehalt", "factura": "Rechnung Kosten", "niño": "Kinder",
+    "límite": "höchstens",
     "10 %": "Selbstbehalt", "10%": "Selbstbehalt",
 }
 
 
 def _search_query(question: str) -> str:
     language = intents.language(question)
-    if language not in ("en", "pt", "sq", "sr"):
+    if language not in ("en", "pt", "sq", "sr", "es"):
         return question
     lowered = question.lower()
     terms = _EN_TERMS if language == "en" else _OTHER_TERMS

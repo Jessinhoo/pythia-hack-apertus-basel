@@ -42,9 +42,9 @@ STT_EMPTY = "In der Aufnahme war keine Frage zu hören. Bitte noch einmal aufneh
 # Shown after a spoken franc amount; the bot computes only after "Ja" (core.dialog.amount_question).
 # In the language of the question (STT result, else detected from the text), like the read-back itself.
 AMOUNT_YES = {"de": "Ja, rechnen", "fr": "Oui, calculer", "it": "Sì, calcola", "en": "Yes, calculate",
-              "pt": "Sim, calcular", "sq": "Po, llogarit", "sr": "Da, izračunaj"}
+              "pt": "Sim, calcular", "sq": "Po, llogarit", "sr": "Da, izračunaj", "es": "Sí, calcular"}
 AMOUNT_NO = {"de": "Nein, korrigieren", "fr": "Non, corriger", "it": "No, correggi", "en": "No, correct",
-             "pt": "Não, corrigir", "sq": "Jo, korrigjo", "sr": "Ne, ispravi"}
+             "pt": "Não, corrigir", "sq": "Jo, korrigjo", "sr": "Ne, ispravi", "es": "No, corregir"}
 AMOUNT_FIX = {
     "de": "Korrigieren Sie den Betrag oben im Feld und tippen Sie dann auf «Fragen».",
     "fr": "Corrigez le montant dans le champ ci-dessus, puis appuyez sur «Fragen».",
@@ -53,6 +53,7 @@ AMOUNT_FIX = {
     "pt": "Corrija o valor no campo acima e depois toque em «Fragen».",
     "sq": "Korrigjoni shumën në fushën më lart, pastaj prekni «Fragen».",
     "sr": "Ispravite iznos u polju iznad, zatim dodirnite «Fragen».",
+    "es": "Corrija el importe en el campo de arriba y luego toque «Fragen».",
 }
 LABEL_UPLOAD = "Oder Audiodatei hochladen (wav, mp3, m4a)"
 HEARD_NOTE = "Erkannt mit {model} in {seconds} s"
@@ -68,11 +69,12 @@ SOURCES = "Quellen"
 NO_SOURCES = "Keine Quelle für diese Antwort."
 # Jury simulation 05.12.: on French answers the source block still said "Quellen". pt/sq not checked by
 # native speakers.
-SOURCES_BY_LANGUAGE = {"de": SOURCES, "fr": "Sources", "it": "Fonti", "en": "Sources", "pt": "Fontes", "sq": "Burimet", "sr": "Izvori"}
+SOURCES_BY_LANGUAGE = {"de": SOURCES, "fr": "Sources", "it": "Fonti", "en": "Sources", "pt": "Fontes", "sq": "Burimet", "sr": "Izvori", "es": "Fuentes"}
 NO_SOURCES_BY_LANGUAGE = {
     "de": NO_SOURCES, "fr": "Pas de source pour cette réponse.", "it": "Nessuna fonte per questa risposta.",
     "en": "No source for this answer.", "pt": "Sem fonte para esta resposta.", "sq": "Asnjë burim për këtë përgjigje.",
     "sr": "Nema izvora za ovaj odgovor.",
+    "es": "Sin fuente para esta respuesta.",
 }
 ABSTAIN_TAG = "Keine Quelle"
 ABSTAIN_TEXT = "Dazu finde ich in den hinterlegten Dokumenten keine Quelle."
@@ -185,6 +187,7 @@ CALC_SOURCE_BY_LANGUAGE = {
     "pt": ("Cálculo", "Calculadora: franquia, depois 10 % de participação, no máximo CHF 700 por ano (crianças CHF 350)"),
     "sq": ("Llogaritja", "Kalkulatori: franshiza, pastaj 10 % pjesëmarrje, maksimumi CHF 700 në vit (fëmijët CHF 350)"),
     "sr": ("Izračun", "Kalkulator: franšiza, zatim 10 % participacije, najviše CHF 700 godišnje (djeca CHF 350)"),
+    "es": ("Cálculo", "Calculadora: franquicia, luego 10 % de copago, como máximo CHF 700 al año (niños CHF 350)"),
 }
 DOCUMENT_NAMES = {
     "kvg_kostenbeteiligung_de.md": "Kostenbeteiligung nach KVG",

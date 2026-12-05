@@ -113,3 +113,13 @@ TEXT["sr"] = (
     "Sljedeći korak: uporedite premije za svaku franšizu na priminfo.admin.ch (BAG). "
     "Služba za korisnike CSS savjetuje Vas lično na 0844 277 277 (pon–pet 8–18 h)."
 )
+
+TEXT["es"] = (
+    "No puedo elegir la franquicia por usted. Estos puntos le ayudan a decidir:\n"
+    "• Los adultos eligen una franquicia entre CHF 300 y CHF 2500.\n"
+    "• Una franquicia más alta reduce la prima, pero en caso de enfermedad usted paga más.\n"
+    "• Después de la franquicia se añade un copago del 10 %, como máximo CHF 700 al año.\n"
+    "• Piense en los gastos médicos que espera y en cuánto podría pagar de inmediato por un tratamiento imprevisto.\n"
+    "Siguiente paso: compare las primas de cada franquicia en priminfo.admin.ch (BAG). "
+    "El servicio de atención al cliente de CSS le asesora personalmente en el 0844 277 277 (lun–vie 8–18 h)."
+)

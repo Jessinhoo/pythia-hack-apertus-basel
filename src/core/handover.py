@@ -38,7 +38,7 @@ CONTACT = {
     "customer_service": {"phone": "0844 277 277", "hours": {"de": "Mo–Fr 8–18 Uhr", "fr": "lu–ve 8–18 h",
                                                              "it": "lu–ve 8–18", "en": "Mon–Fri 8 am–6 pm",
                                                              "pt": "seg–sex 8–18 h", "sq": "e hënë–e premte 8–18",
-                                                             "sr": "pon–pet 8–18 h"}},
+                                                             "sr": "pon–pet 8–18 h", "es": "lun–vie 8–18 h"}},
     "medical_24h": {"phone": "+41 58 277 77 77"},
     "emergency": {"phone": "144"},
     "contact_form": {"url": f"{CSS}/de/privatkunden/schnell-erledigt/hilfe-erhalten.html"},
@@ -64,7 +64,8 @@ RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         r"dolor\w* al petto|non riesco a respirare|svenut|incosciente|infarto|urgenza|"
         r"dor no peito|dores no peito|não consigo respirar|falta de ar|inconsciente|ataque cardíaco|emergência|"
         r"dhimbj\w* (?:në|ne) gjoks|nuk (?:mund të|mundem të|mund te) marr frymë|s['’]marr frymë|pa ndjenja|infarkt|urgjenc|emergjenc|"
-        r"bol u grudima|bolovi u grudima|ne mogu (?:da )?di[sš]\w*|gu[sš]im se|bez svijesti|bez svesti|hitn\w* pomo", _I)),
+        r"bol u grudima|bolovi u grudima|ne mogu (?:da )?di[sš]\w*|gu[sš]im se|bez svijesti|bez svesti|hitn\w* pomo|"
+        r"dolor en el pecho|no puedo respirar|ataque al coraz[oó]n|emergencia", _I)),
     ("medical", re.compile(
         r"medizinische\w* (?:rat|beratung)|mit einem arzt sprechen|conseil médical|consulenza medica|"
         r"(?:schmerz|fieber|husten|ausschlag|übelkeit|schwindel|verletz|entzünd|symptom|medikament|tablette|\bkrank\b|erkältet)"
@@ -88,7 +89,8 @@ RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         r"mitarbeiter|mensch sprechen|mit einem menschen|person sprechen|berater|jemanden sprechen|rückruf|"
         r"conseiller|parler à quelqu|une personne|rappel\b|parlare con|una persona|consulente|richiamat|"
         r"falar com|uma pessoa|consultor|flas me|një person|këshilltar|"
-        r"razgovarati s|razgovarala s|razgovarao s|sa osobom|s osobom|savjetnik|savetnik|sa čovjekom|s čovjekom", _I)),
+        r"razgovarati s|razgovarala s|razgovarao s|sa osobom|s osobom|savjetnik|savetnik|sa čovjekom|s čovjekom|"
+        r"hablar con|una persona|asesor", _I)),
     ("source", re.compile(
         r"prämien vergleichen|günstigste\w* (?:krankenkasse|prämie)|prämienrechner|prämie berechnen|"
         r"comparer les primes|calculateur de primes|calculer (?:la|ma) prime|"
@@ -269,3 +271,19 @@ _REPLIES["advisor"]["sr"] = ("Rado Vas povezujem s osobom: služba za korisnike 
                              "({hours}), lično savjetovanje ovdje: {agency}.")
 _REPLIES["source"]["sr"] = ("Savez neutralno uspoređuje premije na {priminfo}; svoju CSS premiju "
                             "izračunajte na css.ch. Kod franšize i participacije od 10 % pomažem Vam direktno.")
+
+AI_NOTICE["es"] = ("Nota: está hablando con un asistente de IA (prototipo). Da información general sobre la franquicia "
+                   "y el copago del 10 %, no asesoramiento personal.")
+_REPLIES["emergency"]["es"] = ("Esto parece una emergencia. Llame inmediatamente al número de emergencias 144. "
+                               "Para asesoramiento médico, CSS está disponible las 24 horas: {medical}. "
+                               "Yo no puedo hacer una valoración médica.")
+_REPLIES["medical"]["es"] = ("No puedo valorar preguntas médicas. Especialistas de CSS le asesoran las 24 horas "
+                             "en el {medical}. En caso de emergencia, llame al 144.")
+_REPLIES["written"]["es"] = ("CSS recibe su solicitud preferiblemente por escrito a través del formulario de contacto: "
+                             "{form}. Por teléfono, el servicio de atención al cliente responde en el {phone} ({hours}).")
+_REPLIES["contract"]["es"] = ("Las preguntas sobre su contrato o prima las resuelve el servicio de atención al cliente "
+                              "en el {phone} ({hours}) o su agencia CSS: {agency}.")
+_REPLIES["advisor"]["es"] = ("Con gusto le pongo en contacto con una persona: el servicio de atención al cliente responde "
+                             "en el {phone} ({hours}), asesoramiento personal aquí: {agency}.")
+_REPLIES["source"]["es"] = ("La Confederación compara las primas de forma neutral en {priminfo}; su prima CSS "
+                            "la calcula en css.ch. Con la franquicia y el copago del 10 % le ayudo directamente.")
