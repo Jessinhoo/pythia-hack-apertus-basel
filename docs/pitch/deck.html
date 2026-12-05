@@ -21,23 +21,23 @@ const DECK = {
   repoUrl: "github.com/Jessinhoo/pythia-hack-apertus-basel",
   numbersAsOf: "Holdout-Lauf vom 05.12.2026 (PR #133), CSS-Audios mit Flix (edc4552)",
 
-  // Slide 4: Pythia vs. plain Apertus, 20 new questions, 3 runs each
+  // Slide 5: Pythia vs. plain Apertus, 20 new questions, 3 runs each
   evalScore: ["0.988", "0.61"],
   evalAmounts: [100, 5], evalSources: [100, 0],
   evalSetup: "20 neue Fragen (Holdout), je 3 Läufe. Bewertet mit festen Regeln im Code, ohne Sprachmodell als Richter. Auf den 10 CSS-Audios mit Flix: 1.0 gegen 0.64.",
   sttLine: "Spracheingabe Mundart (18 ElevenLabs-Audios, 6 Dialekte, Flix): Beträge 18 von 18 richtig, Sinn in 16 von 18 erhalten",
 
-  // Slide 5: frontier benchmark (src/eval/frontier_benchmark.md), no tools, same prompt, 180 answers
+  // Slide 6: frontier benchmark (src/eval/frontier_benchmark.md), no tools, same prompt, 180 answers
   apertusSeconds: "2.5–3.5 s", claudeSeconds: "7.5–8.8 s",
   apertusAmounts: "0 %", claudeAmounts: "95–100 %",
 
-  // Slide 6: how the jury reaches the demo today (A01, A18)
+  // Slide 7: how the jury reaches the demo today (A01, A18)
   demoAccess: "Zugang für die Jury: vorübergehend über einen Tunnel (Cloudflare, USA). Nur für den Hackathon.",
 
-  // Slide 7: business case, one number (A21)
+  // Slide 8: business case, one number (A21)
   breakEven: "ca. 13'600 Antworten pro Jahr",
 
-  // Slide 10: outlook «One more thing» (Tim 05.12., Pitch_Texte_Tim_05-12 b)
+  // Slide 11: outlook «One more thing» (Tim 05.12., Pitch_Texte_Tim_05-12 b)
   languagesLive: "Deutsch und Schweizerdeutsch, Französisch, Italienisch, Englisch, Portugiesisch, Albanisch, Serbisch/Bosnisch/Kroatisch, Spanisch",
   languagesNext: "Türkisch und weitere meistgesprochene Sprachen der Migration in der Schweiz",
 };
@@ -217,7 +217,30 @@ h2 strong, h1 strong { font-weight: 700; }
   <div class="footer"><span data-k="product"></span><span>3</span></div>
 </section>
 
-<!-- 4. Measurement -->
+<!-- 4. Data -->
+<section class="slide">
+  <div class="eyebrow">Daten</div>
+  <h2>Von der CSS kamen 10 Audios. <strong>Die Testbasis haben wir selbst gebaut.</strong></h2>
+  <div class="steps arch">
+    <div class="card step"><div class="num">AUSGANGSLAGE</div><h3 style="font-size:28px">10 Audios der CSS</h3><p class="chat">Mit erwartetem Verhalten, dazu 2 Leistungs&shy;abrechnungen. Zu wenig, um Mundart zu messen.</p></div>
+    <div class="arrow">→</div>
+    <div class="card step"><div class="num">ECHTE MUNDART</div><h3 style="font-size:28px">SwissDial (ETH)</h3><p class="chat">11'213 Sätze in 8 Dialekten. 200 davon für den Vergleich von 3 Sprach&shy;erkennungen: Flix gewinnt.</p></div>
+    <div class="arrow">→</div>
+    <div class="card step"><div class="num">EIGENE FRAGEN</div><h3 style="font-size:28px">100 Kunden&shy;fragen</h3><p class="chat">Aus den Abrechnungen und den Regeln von BAG und KVG. Soll&shy;beträge aus dem Rechner.</p></div>
+    <div class="arrow">→</div>
+    <div class="card step"><div class="num">MUNDART</div><h3 style="font-size:28px">400 Dialekt&shy;fassungen</h3><p class="chat">Apertus übersetzt, mit SwissDial-Sätzen als Vorlage. 18 Fragen mit ElevenLabs gesprochen.</p></div>
+    <div class="arrow">→</div>
+    <div class="card step"><div class="num">MESSEN</div><h3 style="font-size:28px">20 neue Fragen</h3><p class="chat">Beim Bauen nie gesehen, je 3 Läufe. Bewertet mit festen Regeln im Code.</p></div>
+  </div>
+  <div class="kb">
+    <span class="pill blue">Spracherkennung</span>
+    <span class="lead" style="font-size:28px">Wortfehlerrate auf 4 Dialekten (Basel, Bern, Wallis, Luzern): Whisper 0.30, Schweizer Fine-Tune 0.27, <strong>Flix 0.25</strong>.</span>
+  </div>
+  <p class="small" style="margin-top:28px">Fragen und Dialektfassungen sind synthetisch und noch nicht von Muttersprachigen geprüft. SwissDial (CC BY-NC 4.0, Dogan-Schönberger, Mäder, Hofmann 2021) nur zum Testen, im Repo nur Durchschnittswerte.</p>
+  <div class="footer"><span data-k="product"></span><span>4</span></div>
+</section>
+
+<!-- 5. Measurement -->
 <section class="slide">
   <div class="eyebrow">Messung</div>
   <h2>Mit Rechner, Quellen und Prüfer: <strong>richtige Beträge und immer eine Quelle.</strong></h2>
@@ -239,10 +262,10 @@ h2 strong, h1 strong { font-weight: 700; }
       <div class="card sand"><p style="font-size:24px" data-k="sttLine"></p></div>
     </div>
   </div>
-  <div class="footer"><span data-k="numbersAsOf"></span><span>4</span></div>
+  <div class="footer"><span data-k="numbersAsOf"></span><span>5</span></div>
 </section>
 
-<!-- 5. Apertus vs Claude -->
+<!-- 6. Apertus vs Claude -->
 <section class="slide">
   <div class="eyebrow">Apertus gegen Claude</div>
   <h2>Was kostet Souveränität? <strong>Keine Wartezeit.</strong></h2>
@@ -253,10 +276,10 @@ h2 strong, h1 strong { font-weight: 700; }
   </div>
   <p class="takeaway">Apertus antwortet schneller. Die Lücke bei den Beträgen schliesst <strong data-k="product"></strong> mit Rechner, Quellen und Prüfer.</p>
   <p class="small" style="margin-top:24px">Beide ohne Tools, gleicher Prompt, je 3 Läufe auf css10 und Holdout, 180 Antworten (src/eval/frontier_benchmark.md). Claude innerhalb unserer Pipeline ist nicht gemessen.</p>
-  <div class="footer"><span data-k="product"></span><span>5</span></div>
+  <div class="footer"><span data-k="product"></span><span>6</span></div>
 </section>
 
-<!-- 6. Sovereignty -->
+<!-- 7. Sovereignty -->
 <section class="slide">
   <div class="eyebrow">Souveränität und Betrieb</div>
   <h2>Jede Komponente ist offen. <strong>CSS kann alles selbst betreiben.</strong></h2>
@@ -270,10 +293,10 @@ h2 strong, h1 strong { font-weight: 700; }
     <div class="card sand" style="flex:1"><span class="pill warn">Heute</span><p style="margin-top:16px" data-k="demoAccess"></p></div>
     <div class="card sand" style="flex:1"><span class="pill ok">Zielbetrieb</span><p style="margin-top:16px">Alles im Rechenzentrum der CSS. Der Modell-Endpunkt wird in einer Konfigurationszeile umgestellt.</p></div>
   </div>
-  <div class="footer"><span data-k="product"></span><span>6</span></div>
+  <div class="footer"><span data-k="product"></span><span>7</span></div>
 </section>
 
-<!-- 7. Benefit and limits -->
+<!-- 8. Benefit and limits -->
 <section class="slide">
   <div class="eyebrow">Nutzen und Grenzen</div>
   <h2>Verständlich, nachprüfbar, rund um die Uhr. <strong>Grenzen sagen wir offen.</strong></h2>
@@ -295,10 +318,10 @@ h2 strong, h1 strong { font-weight: 700; }
       <div class="card sand"><h3>Testdaten</h3><p>Die Mundart-Audios sind synthetisch. An echten Kundenfragen haben wir noch nicht gemessen.</p></div>
     </div>
   </div>
-  <div class="footer"><span data-k="product"></span><span>7</span></div>
+  <div class="footer"><span data-k="product"></span><span>8</span></div>
 </section>
 
-<!-- 8. Ask -->
+<!-- 9. Ask -->
 <section class="slide ask">
   <div class="eyebrow">Unser Vorschlag an die CSS</div>
   <h2>Gemeinsam vom Prototyp zum Pilot.</h2>
@@ -307,10 +330,10 @@ h2 strong, h1 strong { font-weight: 700; }
     <div class="card step"><div class="num">2</div><h3>Echte Fragen</h3><p class="chat">Anonymisierte, häufige Kundenfragen, damit wir an echten Fällen messen statt an synthetischen.</p></div>
     <div class="card step"><div class="num">3</div><h3>Nach dem Login</h3><p class="chat">Franchise und Jahresstand lesen, nur mit Zustimmung und nur lesend. Lea muss keine Zahlen mehr nennen.</p></div>
   </div>
-  <div class="footer"><span data-k="repoUrl"></span><span>8</span></div>
+  <div class="footer"><span data-k="repoUrl"></span><span>9</span></div>
 </section>
 
-<!-- 9. Demo -->
+<!-- 10. Demo -->
 <section class="slide">
   <div class="eyebrow">Demo</div>
   <h2>Lea fragt auf Dialekt. <strong>Bevor gerechnet wird, bestätigt sie die Zahlen.</strong></h2>
@@ -332,10 +355,10 @@ h2 strong, h1 strong { font-weight: 700; }
     <div class="card sand"><h3>«Welche Franchise soll ich nehmen?»</h3><p>Keine Empfehlung. Die Antwort nennt die Faktoren und den nächsten Schritt: priminfo.admin.ch oder die CSS-Beratung.</p></div>
     <div class="card sand"><h3>«Ich ha Bruschtschmärze»</h3><p>Notfall-Regel im Code, ohne Modell: Hinweis auf die Nummer 144 und Übergabe an die 24-h-Beratung.</p></div>
   </div>
-  <div class="footer"><span data-k="product"></span><span>9</span></div>
+  <div class="footer"><span data-k="product"></span><span>10</span></div>
 </section>
 
-<!-- 10. Outlook: one more thing (text: Tim, Pitch_Texte_Tim_05-12 b) -->
+<!-- 11. Outlook: one more thing (text: Tim, Pitch_Texte_Tim_05-12 b) -->
 <section class="slide">
   <div class="eyebrow">One more thing</div>
   <h2>Für alle, die in der Schweiz versichert sind.</h2>
@@ -351,7 +374,7 @@ h2 strong, h1 strong { font-weight: 700; }
       <li>Beraten tut ein Mensch: keine Produkt- oder Franchise-Empfehlung durch den Bot.</li></ul></div>
   </div>
   <p class="closing"><strong data-k="product"></strong>: verständlich, nachprüfbar, in der Schweiz.</p>
-  <div class="footer"><span data-k="product"></span><span>10</span></div>
+  <div class="footer"><span data-k="product"></span><span>11</span></div>
 </section>
 
 <script>
