@@ -440,7 +440,8 @@ def followup_box(history: list[dict[str, Any]]) -> None:
     language = followup.language_of(history)
     t = followup.text(language)
     with st.container(key="followup"):
-        with st.expander(t["box"]):
+        # Open by default: closed, the box was easy to miss under the answer (Tim, 05.12. live test).
+        with st.expander(t["box"], expanded=True):
             agreed = st.checkbox(t["consent"], key="followup_consent")
             st.html(f'<p class="app-translation__note" lang="{esc(language)}">{esc(t["privacy"])}</p>')
             if agreed:
