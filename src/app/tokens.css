@@ -1,5 +1,7 @@
 /* Team Pythia · prototype for the CSS challenge (Hack Apertus Basel 2026)
-   Design tokens v2 (2026-12-04), styled after the public css.ch website.
+   Design tokens v3 (2026-12-05), styled after the public css.ch website and the myCSS app
+   (my.css.ch, design variables --mycss_* read from its public stylesheet on 05.12.2026).
+   Full reference: docs/branding_css.md.
    Values measured on css.ch/de/privatkunden.html (computed styles, 04.12.2026):
    text and primary #00327D, secondary text #4D70A4, brand gradient #00327D -> #0078BB -> #00A4E0,
    sand surfaces #F7F7F4 / #F2F2ED, lines #D6D6D6, pill buttons (radius 32px, 12px caps),
@@ -20,15 +22,23 @@
 
   /* Neutrals */
   --py-white: #FFFFFF;
+  --py-white-20: rgba(255, 255, 255, 0.2); /* lines on blue (myCSS white-20) */
   --py-sand-100: #F7F7F4;   /* quiet surfaces (sources) */
   --py-sand-200: #F2F2ED;   /* hover on secondary */
   --py-gray-200: #D6D6D6;   /* lines, input border */
   --py-gray-600: #4D70A4;   /* alias: secondary text */
 
-  /* States: always paired with an icon or label */
-  --py-warning: #A3833C;     --py-warning-surface: #FCF2E3;
-  --py-error: #991915;       --py-error-surface: #FFE5E6;
-  --py-success: #2E7D32;     --py-success-surface: #EBF6EC;
+  /* myCSS app (my.css.ch): page background, light blue surfaces, card border */
+  --py-app-bg: #F7F7F4;      /* --mycss_color_background-primary */
+  --py-blue-5: #F2F5F9;      /* secondary buttons ("Noch nicht registriert?") */
+  --py-blue-10: #E6EBF2;     /* active language pill, hover */
+  --py-card-border: #E8E9E7; /* --mycss_color_card-border */
+  --py-gradient-app: linear-gradient(140deg, #00327D, #00A4E0); /* --mycss_gradient_primary, login button */
+
+  /* States (myCSS system colors): always paired with an icon or label */
+  --py-warning: #BB4D00;     --py-warning-surface: #FCF6F2;
+  --py-error: #D53419;       --py-error-surface: #FEE9E7;
+  --py-success: #007D57;     --py-success-surface: #E6F4F0;
 
   /* Typography */
   --py-font-sans: "MuseoSans", "Museo Sans", "Mulish", helvetica, arial, sans-serif;
@@ -55,6 +65,7 @@
   --py-radius-card: 8px;
   --py-radius-input: 2px;
   --py-radius-pill: 32px;
+  --py-radius-button: 4px;  /* myCSS buttons and inputs (--mycss_border-radius_s) */
   --py-shadow: 0 16px 64px rgba(98, 104, 116, 0.08), 0 8px 16px rgba(98, 104, 116, 0.04),
                0 4px 8px rgba(98, 104, 116, 0.02), 0 2px 2px rgba(98, 104, 116, 0.01);
 

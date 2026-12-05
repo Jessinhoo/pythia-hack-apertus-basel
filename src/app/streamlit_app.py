@@ -18,7 +18,7 @@ from typing import Any
 
 import streamlit as st
 
-from app import evaluation, extras, mock
+from app import evaluation, extras, links, mock
 from core import dialog, handover, intents, pipeline
 from knowledge import store
 from speech import numbers
@@ -75,6 +75,13 @@ TOOL_TAG = "Apertus liest die Beträge · Rechner rechnet"  # Apertus tool call,
 VERIFIED = "Zitate geprüft"
 REVIEW_LABEL = "Nicht bestätigt"
 REVIEW_TEXT = "Mindestens ein Zitat steht so nicht in den Quellen. Bitte prüfen Sie die Antwort."
+HELP_TITLE = "Hilfe erhalten"
+# As on css.ch and in the myCSS app (read 05.12.2026); a tap starts the call on a phone.
+HELP_LINES = (
+    ("Contact Center (Mo–Fr, 8 bis 18 Uhr)", "0844 277 277", "tel:+41844277277"),
+    ("24h medizinische Beratung", "+41 58 277 77 77", "tel:+41582777777"),
+    ("Notruf", "144", "tel:144"),
+)
 FOOTER = "Team Pythia · Hack Apertus Basel 2026 · Prototyp, kein offizielles Angebot der CSS"
 EXAMPLES_LABEL = "Probieren Sie zum Beispiel"
 TRANSLATE_LABEL = "Antwort übersetzen"
@@ -122,8 +129,16 @@ def header() -> None:
     )
 
 
+def help_html() -> str:
+    rows = "".join(
+        f'<a href="{esc(href)}"><span>{esc(label)}</span><span>{esc(number)}</span></a>'
+        for label, number, href in HELP_LINES
+    )
+    return f'<nav class="app-help" aria-label="{esc(HELP_TITLE)}"><p class="app-help__title">{esc(HELP_TITLE)}</p>{rows}</nav>'
+
+
 def footer() -> None:
-    st.html(f'<footer class="app-band app-band--footer"><p>{esc(FOOTER)}</p></footer>')
+    st.html(f'<footer class="app-band app-band--footer">{help_html()}<p>{esc(FOOTER)}</p></footer>')
 
 
 def loading_html(text: str = LOADING) -> str:
@@ -249,7 +264,7 @@ def answer_html(result: dict[str, Any]) -> str:
         '<article class="py-card app-answer">'
         f'<span class="{tag_class}">{esc(tag)}</span>'
         f"{review}"
-        f'<p class="app-answer__text">{esc(result["answer"])}</p>'
+        f'<p class="app-answer__text">{links.linkify(str(result["answer"]))}</p>'
         f'<p class="app-ai-notice">{esc(handover.AI_NOTICE.get(result.get("language"), handover.AI_NOTICE["de"]))}</p>'
         f"{calculation_html(result)}"
         f"{sources_html(result.get('citations', []))}"
