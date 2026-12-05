@@ -72,6 +72,26 @@ TEXT = {
     ),
 }
 
+# Portuguese and Albanian texts: not checked by native speakers (hackathon 05.12.2026).
+TEXT["pt"] = (
+    "Não posso escolher a franquia por si. Estes pontos ajudam a decidir:\n"
+    "• Os adultos escolhem uma franquia entre CHF 300 e CHF 2500.\n"
+    "• Uma franquia mais alta reduz o prémio, mas em caso de doença paga mais do seu bolso.\n"
+    "• Depois da franquia acresce uma participação de 10 %, no máximo CHF 700 por ano.\n"
+    "• Pense nos custos médicos que espera e em quanto poderia pagar de uma vez num tratamento imprevisto.\n"
+    "Próximo passo: comparar os prémios de cada franquia em priminfo.admin.ch (BAG). "
+    "O serviço de clientes da CSS aconselha-o pessoalmente pelo 0844 277 277 (seg–sex 8–18 h)."
+)
+TEXT["sq"] = (
+    "Nuk mund ta zgjedh franshizën në vendin tuaj. Këto pika ndihmojnë për të vendosur:\n"
+    "• Të rriturit zgjedhin një franshizë midis CHF 300 dhe CHF 2500.\n"
+    "• Një franshizë më e lartë ul primin, por në rast sëmundjeje paguani më shumë vetë.\n"
+    "• Pas franshizës shtohet një pjesëmarrje prej 10 %, maksimumi CHF 700 në vit.\n"
+    "• Mendoni për kostot mjekësore që prisni dhe sa mund të paguani menjëherë për një trajtim të papritur.\n"
+    "Hapi tjetër: krahasoni primet për çdo franshizë në priminfo.admin.ch (BAG). "
+    "Shërbimi i klientëve i CSS ju këshillon personalisht në 0844 277 277 (e hënë–e premte 8–18)."
+)
+
 
 def answer(language: str) -> tuple[Answer, dict[str, str]]:
     """The fixed answer in `language` and the source texts it cites (for the verifier)."""

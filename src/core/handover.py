@@ -36,7 +36,8 @@ from core import intents
 CSS = "https://www.css.ch"
 CONTACT = {
     "customer_service": {"phone": "0844 277 277", "hours": {"de": "Mo–Fr 8–18 Uhr", "fr": "lu–ve 8–18 h",
-                                                             "it": "lu–ve 8–18", "en": "Mon–Fri 8 am–6 pm"}},
+                                                             "it": "lu–ve 8–18", "en": "Mon–Fri 8 am–6 pm",
+                                                             "pt": "seg–sex 8–18 h", "sq": "e hënë–e premte 8–18"}},
     "medical_24h": {"phone": "+41 58 277 77 77"},
     "emergency": {"phone": "144"},
     "contact_form": {"url": f"{CSS}/de/privatkunden/schnell-erledigt/hilfe-erhalten.html"},
@@ -59,7 +60,9 @@ RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         r"h[äe]rzinfarkt|herzinfarkt|hirnschlag|schlaganfall|"
         r"ohnmächtig|umkippt|zämebroche|"
         r"douleur\w* (?:à|dans) la poitrine|du mal à respirer|inconscient|crise cardiaque|urgence|"
-        r"dolor\w* al petto|non riesco a respirare|svenut|incosciente|infarto|urgenza", _I)),
+        r"dolor\w* al petto|non riesco a respirare|svenut|incosciente|infarto|urgenza|"
+        r"dor no peito|dores no peito|não consigo respirar|falta de ar|inconsciente|ataque cardíaco|emergência|"
+        r"dhimbj\w* (?:në|ne) gjoks|nuk (?:mund të|mundem të|mund te) marr frymë|s['’]marr frymë|pa ndjenja|infarkt|urgjenc|emergjenc", _I)),
     ("medical", re.compile(
         r"medizinische\w* (?:rat|beratung)|mit einem arzt sprechen|conseil médical|consulenza medica|"
         r"(?:schmerz|fieber|husten|ausschlag|übelkeit|schwindel|verletz|entzünd|symptom|medikament|tablette|\bkrank\b|erkältet)"
@@ -74,10 +77,12 @@ RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         r"kündig|vertrag|police\b|adresse (?:ändern|wechseln)|adressänderung|umzug|zügle|meine prämie|"
         r"prämienrechnung|zusatzversicherung|versicherungsmodell|"
         r"résili|contrat|changement d'adresse|déménag|ma prime|assurance complémentaire|"
-        r"disdir|disdett|contratto|trasloc|il mio premio|assicurazione complementare", _I)),
+        r"disdir|disdett|contratto|trasloc|il mio premio|assicurazione complementare|"
+        r"cancelar o (?:meu )?(?:seguro|contrato)|contrato|anul\w* (?:sigurim|kontrat)|kontrat", _I)),
     ("advisor", re.compile(
         r"mitarbeiter|mensch sprechen|mit einem menschen|person sprechen|berater|jemanden sprechen|rückruf|"
-        r"conseiller|parler à quelqu|une personne|rappel\b|parlare con|una persona|consulente|richiamat", _I)),
+        r"conseiller|parler à quelqu|une personne|rappel\b|parlare con|una persona|consulente|richiamat|"
+        r"falar com|uma pessoa|consultor|flas me|një person|këshilltar", _I)),
     ("source", re.compile(
         r"prämien vergleichen|günstigste\w* (?:krankenkasse|prämie)|prämienrechner|prämie berechnen|"
         r"comparer les primes|calculateur de primes|calculer (?:la|ma) prime|"
@@ -174,6 +179,38 @@ AI_NOTICE = {
           "and the 10 % share, no personal advice.",
 }
 
+# Portuguese and Albanian texts: not checked by native speakers (hackathon 05.12.2026).
+AI_NOTICE["pt"] = ("Nota: está a falar com um assistente de IA (protótipo). Dá informações gerais sobre a franquia "
+                   "e a participação de 10 %, sem aconselhamento pessoal.")
+AI_NOTICE["sq"] = ("Shënim: po flisni me një asistent IA (prototip). Jep informacione të përgjithshme për franshizën "
+                   "dhe pjesëmarrjen 10 %, jo këshillim personal.")
+_REPLIES["emergency"]["pt"] = ("Isto parece uma emergência. Ligue imediatamente para o número de emergência 144. "
+                               "Para aconselhamento médico, a CSS está disponível 24 horas por dia: {medical}. "
+                               "Eu não posso fazer uma avaliação médica.")
+_REPLIES["emergency"]["sq"] = ("Kjo duket si urgjencë. Ju lutem telefononi menjëherë numrin e urgjencës 144. "
+                               "Për këshillë mjekësore, CSS është e arritshme 24 orë në ditë: {medical}. "
+                               "Unë nuk mund të jap vlerësim mjekësor.")
+_REPLIES["medical"]["pt"] = ("Não posso avaliar questões médicas. Especialistas da CSS aconselham-no 24 horas por dia "
+                             "pelo {medical}. Em caso de emergência, ligue 144.")
+_REPLIES["medical"]["sq"] = ("Nuk mund të vlerësoj pyetje mjekësore. Specialistët e CSS ju këshillojnë 24 orë në ditë "
+                             "në {medical}. Në rast urgjence, telefononi 144.")
+_REPLIES["written"]["pt"] = ("A CSS recebe o seu pedido de preferência por escrito através do formulário de contacto: "
+                             "{form}. Por telefone, o serviço de clientes atende pelo {phone} ({hours}).")
+_REPLIES["written"]["sq"] = ("CSS e pranon kërkesën tuaj më mirë me shkrim përmes formularit të kontaktit: {form}. "
+                             "Me telefon, shërbimi i klientëve përgjigjet në {phone} ({hours}).")
+_REPLIES["contract"]["pt"] = ("Questões sobre o seu contrato ou prémio são tratadas pelo serviço de clientes pelo "
+                              "{phone} ({hours}) ou pela sua agência CSS: {agency}.")
+_REPLIES["contract"]["sq"] = ("Për kontratën ose primin tuaj drejtohuni te shërbimi i klientëve në {phone} ({hours}) "
+                              "ose te agjencia juaj CSS: {agency}.")
+_REPLIES["advisor"]["pt"] = ("Ponho-o com gosto em contacto com uma pessoa: o serviço de clientes atende pelo {phone} "
+                             "({hours}), aconselhamento presencial aqui: {agency}.")
+_REPLIES["advisor"]["sq"] = ("Ju lidh me kënaqësi me një person: shërbimi i klientëve përgjigjet në {phone} "
+                             "({hours}), këshillim personal këtu: {agency}.")
+_REPLIES["source"]["pt"] = ("A Confederação compara os prémios de forma neutra em {priminfo}; o seu prémio CSS "
+                            "calcula-se em css.ch. Com a franquia e a participação de 10 % ajudo-o diretamente.")
+_REPLIES["source"]["sq"] = ("Konfederata i krahason primet në mënyrë neutrale në {priminfo}; primin tuaj CSS e "
+                            "llogaritni në css.ch. Për franshizën dhe pjesëmarrjen 10 % ju ndihmoj drejtpërdrejt.")
+
 
 def reason(question: str) -> str | None:
     """First matching rule of the table, or None (no handover)."""
@@ -200,7 +237,7 @@ def uebergabe(grund: str, zusammenfassung: str = "", language: str = "de") -> di
     """
     if grund not in REASONS:
         raise ValueError(f"unknown handover reason {grund!r}; allowed: {list(REASONS)}")
-    language = language if language in ("de", "fr", "it", "en") else "de"
+    language = language if language in AI_NOTICE else "de"
     service = CONTACT["customer_service"]
     reply = _REPLIES[grund][language].format(
         phone=service["phone"], hours=service["hours"][language], medical=CONTACT["medical_24h"]["phone"],
