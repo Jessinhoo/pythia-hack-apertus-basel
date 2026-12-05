@@ -96,8 +96,8 @@ Pythia is built for **c) sovereign Swiss cloud** and can be deployed **a) on-pre
 | 10 test questions as audio (Basel, Bern, Valais, Central Switzerland, French) with expected behaviour, 2 synthetic bills | CSS challenge repo, `data/` | synthetic, provided by CSS |
 | Knowledge texts on cost sharing (DE, FR) | paraphrased from bag.admin.ch and priminfo.admin.ch | admin.ch allows reproduction only with consent, so the texts are written in our own words |
 | Contact channels for the handover | css.ch, read 04.12.2026 | public |
-| Set H: 20 holdout questions (variations of the CSS cases, caps, used-up Franchise, Bernese German as text, Italian, medical question) | written by the team before the first run | own work, CC-BY-4.0 |
-| Set C: 100 synthetic questions, plus 400 dialect versions (Basel, Bern, Lucerne, Valais) | generated (`eval.synthetic_questions`, `eval.dialect_translate`) | own, synthetic; dialect versions not yet checked by speakers |
+| Set H: 20 holdout questions (variations of the CSS cases, caps, used-up Franchise, Bernese German as text, Italian, medical question) | written by the team before the first run | own work, CDLA-Permissive-2.0 |
+| Set C: 100 synthetic questions, plus 400 dialect versions (Basel, Bern, Lucerne, Valais) | generated (`eval.synthetic_questions`, `eval.dialect_translate`) | own, synthetic, CDLA-Permissive-2.0; dialect versions not yet checked by speakers |
 | Set B: SwissDial, 200 sentences in 4 dialects | SwissDial | CC BY-NC 4.0, only aggregates in the repo |
 
 No real customer data and no confidential CSS data were used. Uploaded audio is written to a temporary file and deleted right after decoding. The audit log stores metadata only (intent, status, timings), no question or answer text. Known conflict in the sources: the priminfo FAQ still gives the old maternity rule (from week 13), so the rule from 2027 comes only from the BAG page.
@@ -154,7 +154,7 @@ The previous run (`d7c2fbc`, 0.975) read by hand gave 0.933. The three errors fo
 
 - **Dialects.** Swiss German is transcribed to Standard German with a WER of about 0.21 to 0.25. We tested five regions with one speaker each from CSS, SwissDial and a few own recordings. Other regions and older speakers are untested. Amounts written in dialect are often wrong (see above).
 - **Languages.** Standard German, Swiss German and French are tested in full. Italian is covered by the holdout, English by unit tests. Portuguese, Albanian, Serbian/Bosnian/Croatian (Latin script) and Spanish were added on 5 December (language detection, amounts, fixed texts, unit tests); their texts are not checked by native speakers and they are not part of the holdout.
-- **Holdout partly seen.** H06, H12 and H20 were fixed after the holdout run (with unit tests on the cause, not on the answer text), so for these three cases the holdout is no longer fully unseen. The dialog cases E26 and E29 (a correction in the second turn) still fail and are not fixed before the event.
+- **Holdout partly seen.** H06, H12 and H20 were fixed after the holdout run (with unit tests on the cause, not on the answer text), so for these three cases the holdout is no longer fully unseen. The dialog cases E26 and E29 (a correction in the second turn) failed in this run; they were fixed afterwards (PR #157) and are not re-run in the numbers above.
 - **Rules miss paraphrases.** Intents and handover use regular expressions in DE, Swiss German, FR and IT. An unusual wording of a medical question or of a request for a recommendation can still reach the model. The verifier then checks the answer for sources and unsupported exemptions, but it cannot judge tone.
 - **Knowledge base.** The repo holds short paraphrased texts on cost sharing. Answers outside Franchise and Selbstbehalt are handed over, not explained.
 - **Concurrency.** Speech recognition runs on CPU. With four parallel users the wait reaches 44 s. A GPU or a second STT worker would fix this.
@@ -182,7 +182,13 @@ cd src && ../.venv/bin/python -m unittest -v          # offline tests (mock back
 
 ## License
 
-Creative Commons Attribution 4.0 (CC-BY-4.0). All HackApertus projects are open-sourced.
+All Hack Apertus projects are open source (Terms & Conditions, section 6). The licence depends on the content:
+
+- **Code and model weights:** Apache-2.0 (`LICENSE` in the repo).
+- **Documentation, designs, texts and presentations** (this report, the pitch deck, the demo video): Creative Commons Attribution 4.0 (CC-BY-4.0).
+- **Datasets we submit** (sets H and C): CDLA-Permissive-2.0.
+
+Third-party data keeps its own licence (see section 4, e.g. SwissDial CC BY-NC 4.0).
 
 ## References
 
