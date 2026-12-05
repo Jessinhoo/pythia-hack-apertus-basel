@@ -49,6 +49,16 @@ EXAMPLES = {
     ),
 }
 
+# Portuguese and Albanian texts: not checked by native speakers (hackathon 05.12.2026).
+EXAMPLES["pt"] = (
+    "Tenho uma fatura de 1000 francos e uma franquia de 300. Quanto tenho de pagar?",
+    "Qual é a diferença entre a franquia e a participação de 10 %?",
+)
+EXAMPLES["sq"] = (
+    "Kam një faturë prej 1000 frangash dhe franshizë 300. Sa duhet të paguaj?",
+    "Cili është ndryshimi midis franshizës dhe pjesëmarrjes 10 %?",
+)
+
 
 def examples(language: str = "de") -> tuple[str, ...]:
     return EXAMPLES.get(language, EXAMPLES["de"])
@@ -80,6 +90,19 @@ OFF_TOPIC = {
         "hint": "I have to pass on that. Pythia only answers questions about costs in basic health insurance: "
                 "the deductible, the 10 % share and the hospital contribution, and what you pay yourself on a bill.",
     },
+}
+
+OFF_TOPIC["pt"] = {
+    "tag": "Fora do tema",
+    "title": "Haha, boa tentativa!",
+    "hint": "Aqui tenho de passar. A Pythia só responde a perguntas sobre os custos do seguro de base: "
+            "franquia, participação de 10 % e contribuição hospitalar, e o que paga de uma fatura.",
+}
+OFF_TOPIC["sq"] = {
+    "tag": "Jashtë temës",
+    "title": "Haha, përpjekje e mirë!",
+    "hint": "Këtu nuk mund të ndihmoj. Pythia përgjigjet vetëm për kostot e sigurimit bazë: "
+            "franshiza, pjesëmarrja 10 % dhe kontributi për spitalin, dhe sa paguani vetë nga një faturë.",
 }
 
 
@@ -172,6 +195,25 @@ CALC_TEXT = {
     },
 }
 
+CALC_TEXT["pt"] = {
+    "aria": "Repartição da fatura: paga {you}, o seguro paga {insurer}.",
+    "you": "Paga", "insurer": "Seguro", "summary": "Como calculo",
+    "bill": "Fatura: {costs}.",
+    "franchise": "Primeiro paga a franquia, na medida em que ainda está em aberto: {part}.",
+    "selbstbehalt": "Do resto ({rest}) paga 10 % de participação: {part} (no máximo CHF 700 por ano, crianças CHF 350).",
+    "hospital": "Acresce a contribuição hospitalar: {part}.",
+    "total": "Total a seu cargo: {you}. O seguro assume {insurer}.",
+}
+CALC_TEXT["sq"] = {
+    "aria": "Ndarja e faturës: ju paguani {you}, sigurimi paguan {insurer}.",
+    "you": "Ju paguani", "insurer": "Sigurimi", "summary": "Si e llogaris",
+    "bill": "Fatura: {costs}.",
+    "franchise": "Së pari paguani franshizën, për aq sa është ende e hapur: {part}.",
+    "selbstbehalt": "Nga pjesa tjetër ({rest}) paguani 10 % pjesëmarrje: {part} (maksimumi CHF 700 në vit, fëmijët CHF 350).",
+    "hospital": "Shtohet kontributi për spitalin: {part}.",
+    "total": "Totali për ju: {you}. Sigurimi mbulon {insurer}.",
+}
+
 
 def _calc_text(language: str) -> dict[str, str]:
     return CALC_TEXT.get(language, CALC_TEXT["de"])
@@ -223,8 +265,9 @@ def steps_html(calc: dict[str, Any], language: str = "de") -> str:
 
 
 # --- Translation via Apertus ---------------------------------------------------------------
-LANGUAGES = {"de": "Deutsch", "fr": "Français", "it": "Italiano", "en": "English"}
-_LANGUAGE_NAMES = {"de": "German", "fr": "French", "it": "Italian", "en": "English"}
+LANGUAGES = {"de": "Deutsch", "fr": "Français", "it": "Italiano", "en": "English", "pt": "Português", "sq": "Shqip"}
+_LANGUAGE_NAMES = {"de": "German", "fr": "French", "it": "Italian", "en": "English", "pt": "Portuguese",
+                   "sq": "Albanian"}
 _NUMBER = re.compile(r"\d(?:[\d'’]|[.,](?=\d))*")
 
 

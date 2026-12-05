@@ -59,9 +59,9 @@ MAX_SESSIONS = 1000
 _NUM = r"(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?(?!\d)|\d{1,3}(?:\.\d{3})+(?![\d,]|\.\d)|\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?![\d.,])|\d[\d'’]*(?:[.,]\d+)?)"
 _NUMBER = re.compile(_NUM + r"(?!\s*%|[\d'’])")
 _USED = re.compile(
-    r"(?:bereits|schon|déjà|già|already)\D{0,40}?" + _NUM + r"(?:\.[–-])?\s*(?:franken|chf|fr\.?|francs|franchi)?\s*"
+    r"(?:bereits|schon|déjà|già|already|já|tashmë|tashme)\D{0,40}?" + _NUM + r"(?:\.[–-])?\s*(?:franken|chf|fr\.?|francs|franchi|francos|franga|frangave)?\s*"
     r"(?:\w+\s+){0,3}?(?:bezahlt|gezahlt|angerechnet|ausgeschöpft|aufgebraucht|verbraucht|payé|pay[ée]s|paid|used|"
-    r"comptabilisé|épuisé|pagat[oi]|versat[oi]|esaurit[oa]|raggiunt[oa])",
+    r"comptabilisé|épuisé|pagat[oi]|versat[oi]|esaurit[oa]|raggiunt[oa]|pagos?|pagas?|paguar|paguara)",
     re.I,
 )
 # "Franchise ist schon aufgebraucht / erreicht" without its own amount: the whole Franchise is
@@ -76,32 +76,35 @@ _SPENT = re.compile(
 )
 # A labelled amount, never a rate: "10 % quote-part" is not a Franchise of CHF 10 (eval case 3).
 _AMT = _NUM + r"(?![\d'’]|[.,]\d|\s*(?:%|prozent|pour\s*cent|per\s*cento))"
-_FRANCHISE = re.compile(r"(?:franch(?:ise|igia)|deductible|excess)\D{0,25}?" + _AMT, re.I)
-_COSTS = re.compile(r"(?:rechnung|rächnig|rechnig|rächnung|facture|kosten|betrag|montant|frais|fattura|importo|costi|bill|invoice)\D{0,25}?" + _AMT, re.I)
+_FRANCHISE = re.compile(r"(?:franch(?:ise|igia)|franquia|fran[sš]hiz\w*|deductible|excess)\D{0,25}?" + _AMT, re.I)
+_COSTS = re.compile(r"(?:rechnung|rächnig|rechnig|rächnung|facture|kosten|betrag|montant|frais|fattura|importo|costi|bill|invoice|fatura|faturë\w*|conta|custos|kosto\w*)\D{0,25}?" + _AMT, re.I)
 # A question about the rules, not about one's own amount (eval case 5: "gibt es eine Grenze?").
 _RULE_QUESTION = re.compile(
     r"(grenze|höchst|maximal|obergrenze|plafond|limite|maximum|wie funktioniert|erklären|erklärt|"
-    r"expliquer|comment fonctionne|spiegare|come funziona)", re.I)
-_CURRENCY = re.compile(_NUM + r"\s*(?:franken|franke|stutz|stütz|chf|fr\b|fr\.|francs|franchi|swiss francs|\.-)", re.I)
+    r"expliquer|comment fonctionne|spiegare|come funziona|como funciona|explicar|explique|si funksionon|shpjeg\w*|kufi)", re.I)
+_CURRENCY = re.compile(_NUM + r"\s*(?:franken|franke|stutz|stütz|chf|fr\b|fr\.|francs|franchi|francos|franga|frangave|franka|swiss francs|\.-)", re.I)
 _DAY_WORDS = {"ein": 1, "zwei": 2, "drei": 3, "vier": 4, "fünf": 5, "sechs": 6, "sieben": 7, "acht": 8,
               "neun": 9, "zehn": 10, "un": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6,
               "sept": 7, "huit": 8, "neuf": 9, "dix": 10, "uno": 1, "due": 2, "tre": 3, "quattro": 4,
               "cinque": 5, "sette": 7, "otto": 8, "nove": 9, "dieci": 10,
+              "dois": 2, "duas": 2, "três": 3, "quatro": 4, "cinco": 5, "seis": 6, "sete": 7, "oito": 8,
+              "një": 1, "dy": 2, "tri": 3, "katër": 4, "pesë": 5, "gjashtë": 6, "shtatë": 7, "tetë": 8, "dhjetë": 10,
               "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
 _HOSPITAL = re.compile(r"(spital|stationär|hôpital|hospital|ospedal|ricover)", re.I)
 _DAYS = re.compile(
-    r"\b(\d{1,3}|" + "|".join(_DAY_WORDS) + r")(?:\s*-?\s*tägig\w*|\s+(?:tage?n?|jours?|nuits?|nächte|nächt|täg|giorni|giorno|notti|days?|nights?)\b)", re.I)
-_CHILD = re.compile(r"\b(kind|kinder|kindes|tochter|sohn|enfant|enfants|fille|fils|bambin[oa]|figli[oa]|child|children|kid|son|daughter)\b", re.I)
+    r"\b(\d{1,3}|" + "|".join(_DAY_WORDS) + r")(?:\s*-?\s*tägig\w*|\s+(?:tage?n?|jours?|nuits?|nächte|nächt|täg|giorni|giorno|notti|days?|nights?|dias?|noites?|ditë|dite|net[ë]?)\b)", re.I)
+_CHILD = re.compile(r"\b(kind|kinder|kindes|tochter|sohn|enfant|enfants|fille|fils|bambin[oa]|figli[oa]|child|children|kid|son|daughter|criança|crianças|filho|filha|fëmij\w*|femij\w*)\b", re.I)
 _ADULT = re.compile(r"\b(erwachsen\w*|adulte?s?|adult[oa]|adults?)\b", re.I)
-_NO = re.compile(r"^\W*(nein|nö|stimmt nicht|falsch|nicht richtig|non|pas correct|faux|no|sbagliato)\b", re.I)
+_NO = re.compile(r"^\W*(nein|nö|stimmt nicht|falsch|nicht richtig|non|pas correct|faux|no|sbagliato|não|nao|errado|jo|gabim)\b", re.I)
 _YES = re.compile(r"^\W*(ja|jawohl|genau|stimmt|richtig|korrekt|passt|oui|exact|exactement|c['’]est ça|d['’]accord"
-                  r"|sì|si|esatto|giusto|corretto|va bene)\b", re.I)
+                  r"|sì|si|esatto|giusto|corretto|va bene|sim|certo|correto|isso|po|saktë|sakte|në rregull)\b", re.I)
 _COST_QUESTION = re.compile(
     r"(wie ?viel|was muss ich|was zahle ich|was bezahle ich|selber zahlen|selbst zahlen|combien|que dois-je payer|"
-    r"ce que je dois payer|quanto devo|quanto pago|quanto dovrei|how much|what do i pay|what will i pay)",
+    r"ce que je dois payer|quanto devo|quanto pago|quanto dovrei|how much|what do i pay|what will i pay|"
+    r"quanto (?:tenho|vou|preciso) (?:de |que )?pagar|sa (?:duhet t[ëe] |do t[ëe] )?pagu\w*|sa pag\w*)",
     re.I,
 )
-_COST_TOPIC = re.compile(r"(rechnung|zahlen|bezahlen|kosten|facture|payer|frais|fattura|pagare|costi|bill|invoice|pay|cost)", re.I)
+_COST_TOPIC = re.compile(r"(rechnung|zahlen|bezahlen|kosten|facture|payer|frais|fattura|pagare|costi|bill|invoice|pay|cost|fatura|pagar|custos|faturë|pagu\w*|kosto)", re.I)
 
 TEXT = {
     "de": {
@@ -200,6 +203,56 @@ TEXT = {
         "result": "You pay CHF {customer} (deductible CHF {franchise_part} + 10 % share CHF {selbstbehalt_part}"
                   "{hospital_en}), the insurance pays CHF {insurer}.",
     },
+}
+
+# Portuguese and Albanian texts: not checked by native speakers (hackathon 05.12.2026).
+TEXT["pt"] = {
+    "heard": "Entendi: {amounts}. Está correto?",
+    "heard_amount": "{v} francos",
+    "heard_roles": {"costs": "fatura", "franchise": "franquia", "franchise_used": "franquia já paga",
+                    "selbstbehalt_used": "participação de 10 % já paga"},
+    "heard_repeat": "Qual valor não está correto? Por favor repita a pergunta com o valor certo.",
+    "ask_costs": "Qual é o valor da fatura em francos?",
+    "ask_franchise": "Qual franquia (Franchise) escolheu?",
+    "understood": "Entendido: {facts}. ",
+    "confirm": "Entendi: {facts} – está correto?",
+    "which": "Que valor devo corrigir: a franquia ou o valor da fatura?",
+    "bad_franchise": "Não existe uma franquia de CHF {v} para {who} (possível: {allowed}). Qual franquia tem?",
+    "facts_franchise": "franquia CHF {v}",
+    "facts_costs": "fatura CHF {v}",
+    "facts_used_none": "este ano ainda nada pago da franquia",
+    "facts_used": "este ano já CHF {v} de franquia pagos",
+    "facts_sb_used": "já CHF {v} de participação de 10 % pagos",
+    "facts_hospital": "{v} dias no hospital",
+    "adult": "adultos",
+    "child": "crianças",
+    "facts_child": "criança",
+    "result": "Paga CHF {customer} (franquia CHF {franchise_part} + participação de 10 % CHF {selbstbehalt_part}"
+              "{hospital_pt}), o seguro paga CHF {insurer}.",
+}
+TEXT["sq"] = {
+    "heard": "Kuptova: {amounts}. A është e saktë?",
+    "heard_amount": "{v} franga",
+    "heard_roles": {"costs": "fatura", "franchise": "franshiza", "franchise_used": "franshiza e paguar tashmë",
+                    "selbstbehalt_used": "pjesëmarrja 10 % e paguar tashmë"},
+    "heard_repeat": "Cila shumë nuk është e saktë? Ju lutem përsëriteni pyetjen me shumën e saktë.",
+    "ask_costs": "Sa është shuma e faturës në franga?",
+    "ask_franchise": "Cilën franshizë (Franchise) keni zgjedhur?",
+    "understood": "Në rregull: {facts}. ",
+    "confirm": "Kuptova: {facts} – a është e saktë?",
+    "which": "Cilën vlerë duhet të korrigjoj: franshizën apo shumën e faturës?",
+    "bad_franchise": "Nuk ekziston franshizë prej CHF {v} për {who} (e mundur: {allowed}). Cilën franshizë keni?",
+    "facts_franchise": "franshiza CHF {v}",
+    "facts_costs": "fatura CHF {v}",
+    "facts_used_none": "këtë vit ende asgjë e paguar nga franshiza",
+    "facts_used": "këtë vit tashmë CHF {v} franshizë e paguar",
+    "facts_sb_used": "tashmë CHF {v} pjesëmarrje 10 % e paguar",
+    "facts_hospital": "{v} ditë në spital",
+    "adult": "të rriturit",
+    "child": "fëmijët",
+    "facts_child": "fëmijë",
+    "result": "Ju paguani CHF {customer} (franshiza CHF {franchise_part} + pjesëmarrja 10 % CHF "
+              "{selbstbehalt_part}{hospital_sq}), sigurimi paguan CHF {insurer}.",
 }
 
 
@@ -512,6 +565,10 @@ def result_text(calc: dict[str, Any], language: str) -> str:
         hospital_it=(f" + contributo ai costi ospedalieri CHF {_fmt(calc['spitalbeitrag_part'])}"
                      if calc["spitalbeitrag_part"] else ""),
         hospital_en=(f" + hospital contribution CHF {_fmt(calc['spitalbeitrag_part'])}"
+                     if calc["spitalbeitrag_part"] else ""),
+        hospital_pt=(f" + contribuição hospitalar CHF {_fmt(calc['spitalbeitrag_part'])}"
+                     if calc["spitalbeitrag_part"] else ""),
+        hospital_sq=(f" + kontributi për spitalin CHF {_fmt(calc['spitalbeitrag_part'])}"
                      if calc["spitalbeitrag_part"] else ""))
 
 

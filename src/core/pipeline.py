@@ -71,7 +71,8 @@ SYSTEM_JSON = (
 )
 
 
-LANGUAGE_NAMES = {"de": "German", "fr": "French", "it": "Italian", "en": "English"}
+LANGUAGE_NAMES = {"de": "German", "fr": "French", "it": "Italian", "en": "English", "pt": "Portuguese",
+                  "sq": "Albanian"}
 
 
 def tool_mode() -> str:
@@ -344,11 +345,23 @@ _EN_TERMS = {
 }
 
 
+# Portuguese and Albanian questions search the German sources with German key terms added.
+_OTHER_TERMS = {
+    "franquia": "Franchise", "participação": "Selbstbehalt", "fatura": "Rechnung Kosten", "hospital": "Spitalbeitrag Spital",
+    "criança": "Kinder", "máximo": "höchstens", "limite": "höchstens", "seguro": "Grundversicherung",
+    "franshiz": "Franchise", "pjesëmarrj": "Selbstbehalt", "faturë": "Rechnung Kosten", "spital": "Spitalbeitrag Spital",
+    "fëmij": "Kinder", "maksimum": "höchstens", "kufi": "höchstens", "sigurim": "Grundversicherung",
+    "10 %": "Selbstbehalt", "10%": "Selbstbehalt",
+}
+
+
 def _search_query(question: str) -> str:
-    if intents.language(question) != "en":
+    language = intents.language(question)
+    if language not in ("en", "pt", "sq"):
         return question
     lowered = question.lower()
-    extra = [german for english, german in _EN_TERMS.items() if english in lowered]
+    terms = _EN_TERMS if language == "en" else _OTHER_TERMS
+    extra = [german for english, german in terms.items() if english in lowered]
     return question + (" " + " ".join(dict.fromkeys(extra)) if extra else "")
 
 

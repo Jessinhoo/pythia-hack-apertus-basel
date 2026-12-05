@@ -46,6 +46,20 @@ _EN_WORDS = frozenset(
     "could can will pay paid bill invoice deductible excess insurance cost costs days hospital year please "
     "thanks hello if after before about".split()
 )
+# Portuguese and Albanian (jury simulation 05.12.: cost questions in pt/sq failed). Only words that are
+# not typical for de/fr/it/en, so the four existing languages are detected as before.
+_PT_WORDS = frozenset(
+    "não você vocês tenho tem preciso minha meu minhas meus uma umas uns fatura franquia seguro seguradora "
+    "obrigado obrigada olá sim também já ainda quando quais qual faço funciona explicar explique "
+    "participação dias filho filha criança crianças anos pagar pela pelo dos das em eu ela ele "
+    "hospitalar quanto".split()
+)
+_SQ_WORDS = frozenset(
+    "sa duhet të te unë une jam kam ka kemi është eshte dhe ose në një nje për faturë faturën fatura "
+    "franshiza franshizë franshizën franshizen paguaj pagoj paguar sigurimi sigurim si funksionon "
+    "çfarë cfare pse kush cila cilën po jo faleminderit ditë spital fëmijë fëmija vit vjet nga me "
+    "frangave franga shpjegoni shpjego".split()
+)
 _FR_ELISION = re.compile(r"\b(?:j|qu|c|n|s|m|t)['’]\w", re.I)  # l' and d' are Italian too
 _WORD = re.compile(r"[^\W\d_]+", re.UNICODE)
 
@@ -69,6 +83,8 @@ _HANDOVER = (
     "parlare con", "una persona", "consulente", "reclamo", "disdire", "disdetta", "urgenza",
     "speak to a person", "talk to a person", "speak to someone", "talk to someone", "human", "complaint",
     "cancel my", "emergency",
+    "falar com uma pessoa", "falar com alguém", "reclamação", "emergência",
+    "flas me një person", "ankesë", "urgjenc", "emergjenc",
 )
 
 _RECOMMEND = (
@@ -78,6 +94,8 @@ _RECOMMEND = (
     "quelle franchise devrais",
     "consiglia", "raccomand", "conviene", "quale franchigia dovrei", "quale franchigia scegl",
     "recommend", "which deductible should", "which franchise should", "is it worth", "better for me",
+    "recomend", "aconselh", "vale a pena", "qual franquia devo", "qual é a melhor franquia", "melhor para mim",
+    "rekomand", "këshillon", "keshillon", "ia vlen", "cilën franshizë duhet", "më e mirë për mua",
 )
 
 # Swiss German and indirect asks for a choice (Jack's live test 04.12.: "Weli Franchise sött ich näh,
@@ -105,16 +123,20 @@ _CALC_WORDS = (
     "bill", "invoice", "pay", "deductible", "excess", "cost",  # English
     "quote-part", "facture", "payer", "coûte", "rembourse",
     "franchigia", "fattura", "pagare", "costi", "aliquota", "partecipazione",
+    "franquia", "fatura", "pagar", "custos", "participação",  # Portuguese
+    "franshiz", "faturë", "paguaj", "kosto",  # Albanian
 )
 _AMOUNT = re.compile(
-    r"\d[\d'’]*(?:[.,]\d+)?\s*(?:franken|franke|fr\.|chf|francs|franchi|stutz|stütz|fränkli|swiss francs)|chf\s*\d", re.I
+    r"\d[\d'’]*(?:[.,]\d+)?\s*(?:franken|franke|fr\.|chf|francs|franchi|francos|franga|frangave|franka|stutz|stütz|fränkli|swiss francs)|chf\s*\d", re.I
 )
 _MY_COSTS = re.compile(
     r"wie ?viel (?:ich|muss ich|müsste ich|mues(?:s)? ich|muess ich|zahl)|was (?:ich|muss ich) (?:davon )?(?:selber |selbst )?(?:be)?zahlen"
     r"|was (?:zahl|mues(?:s)?|muess|mus) ich"
     r"|combien (?:je dois|dois-je|je vais) payer"
     r"|quanto (?:devo|dovrei|pago|mi tocca)"
-    r"|how much (?:do|will|would|should|must) i|what (?:do|will|would) i (?:have to )?pay",
+    r"|how much (?:do|will|would|should|must) i|what (?:do|will|would) i (?:have to )?pay"
+    r"|quanto (?:tenho|vou|preciso|devo) (?:de |que )?pagar|quanto pago"
+    r"|sa (?:duhet t[ëe] |do t[ëe] )?pagu\w*|sa pag\w*",
     re.I,
 )
 
@@ -128,7 +150,8 @@ _TOPIC = re.compile(
     r"quote-part|factur|frais|assur|prime|médecin|medecin|hôpital|hopital|pay|rembours|santé|sante|enfant|"
     r"franchigia|aliquota|fattur|spes|assicura|premio|medic|ospedal|pag|rimbors|salute|bambin|"
     r"myCSS|abrechnung|décompte|conteggio|"
-    r"deductible|excess|bill|invoice|insurance|hospital|doctor|cost|premium|child|adult",
+    r"deductible|excess|bill|invoice|insurance|hospital|doctor|cost|premium|child|adult|"
+    r"franquia|seguro|fatura|custo|médic|crianç|franshiz|sigurim|faturë|mjek|fëmij|kosto",
     re.I,
 )
 
@@ -153,7 +176,7 @@ def is_dialect(text: str) -> bool:
 
 
 def language(text: str) -> str:
-    """'de' (default), 'fr', 'it' or 'en': whichever has most typical words; accents and elisions count too."""
+    """'de' (default), 'fr', 'it', 'en', 'pt' or 'sq': whichever has most typical words; accents count too."""
     lowered = text.lower()
     words = _WORD.findall(lowered.replace("-", " "))
     fr = sum(w in _FR_WORDS for w in words) + len(_FR_ELISION.findall(lowered))
@@ -161,6 +184,11 @@ def language(text: str) -> str:
     it = sum(w in _IT_WORDS for w in words)
     de = sum(w in _DE_WORDS for w in words) + sum(1 for w in words if re.search(r"[äöüß]", w))
     en = sum(w in _EN_WORDS for w in words)
+    pt = sum(w in _PT_WORDS for w in words) + sum(1 for w in words if re.search(r"[ãõ]", w))
+    sq = sum(w in _SQ_WORDS for w in words) + sum(1 for w in words if "ë" in w)
+    other = max(fr, it, de, en)
+    if max(pt, sq) >= 2 and max(pt, sq) > other:
+        return "pt" if pt > sq else "sq"
     best = max(fr, it)
     if en >= 2 and en > max(best, de):
         return "en"
@@ -231,6 +259,29 @@ FIXED_REPLIES = {
               "For medical questions, medical advice is available around the clock.",
     },
 }
+
+# Portuguese and Albanian texts: not checked by native speakers (hackathon 05.12.2026).
+FIXED_REPLIES["pii_refusal"]["pt"] = (
+    "Não tenho acesso a extratos pessoais e não aceito números de segurado, números AVS ou dados de faturas. "
+    "Os seus extratos estão em segurança no myCSS, ou o serviço de clientes ajuda-o pessoalmente (seg–sex 8–18 h).")
+FIXED_REPLIES["pii_refusal"]["sq"] = (
+    "Nuk kam qasje në llogaritjet personale dhe nuk pranoj numra sigurimi, numra AHV ose të dhëna faturash. "
+    "Llogaritjet tuaja i gjeni të sigurta në myCSS, ose shërbimi i klientëve ju ndihmon personalisht "
+    "(e hënë–e premte 8–18).")
+FIXED_REPLIES["off_topic"]["pt"] = (
+    "Boa tentativa, mas aqui tenho de passar: só respondo a perguntas sobre os custos do seguro de base, ou seja "
+    "a franquia (Franchise), a participação de 10 % (Selbstbehalt) e o que paga de uma fatura. Por exemplo: "
+    "«Quanto pago por uma fatura de 800 francos com uma franquia de 500?»")
+FIXED_REPLIES["off_topic"]["sq"] = (
+    "Përpjekje e mirë, por këtu nuk mund të ndihmoj: përgjigjem vetëm për kostot e sigurimit bazë, pra "
+    "franshizën (Franchise), pjesëmarrjen 10 % (Selbstbehalt) dhe sa paguani vetë nga një faturë. Për shembull: "
+    "«Sa paguaj për një faturë prej 800 frangash me franshizë 500?»")
+FIXED_REPLIES["handover"]["pt"] = (
+    "Ponho-o com gosto em contacto com uma pessoa do serviço de clientes (seg–sex 8–18 h). "
+    "Para questões médicas, o aconselhamento médico está disponível 24 horas por dia.")
+FIXED_REPLIES["handover"]["sq"] = (
+    "Ju lidh me kënaqësi me një person nga shërbimi i klientëve (e hënë–e premte 8–18). "
+    "Për pyetje mjekësore, këshillimi mjekësor është i disponueshëm 24 orë në ditë.")
 
 NO_RECOMMENDATION_HINT = (
     "The user asks for a personal recommendation. Do NOT recommend a choice. Explain the relevant facts "

@@ -41,13 +41,17 @@ STT_ERROR = "Die Aufnahme konnte nicht verarbeitet werden. Bitte noch einmal auf
 STT_EMPTY = "In der Aufnahme war keine Frage zu hören. Bitte noch einmal aufnehmen."
 # Shown after a spoken franc amount; the bot computes only after "Ja" (core.dialog.amount_question).
 # In the language of the question (STT result, else detected from the text), like the read-back itself.
-AMOUNT_YES = {"de": "Ja, rechnen", "fr": "Oui, calculer", "it": "Sì, calcola", "en": "Yes, calculate"}
-AMOUNT_NO = {"de": "Nein, korrigieren", "fr": "Non, corriger", "it": "No, correggi", "en": "No, correct"}
+AMOUNT_YES = {"de": "Ja, rechnen", "fr": "Oui, calculer", "it": "Sì, calcola", "en": "Yes, calculate",
+              "pt": "Sim, calcular", "sq": "Po, llogarit"}
+AMOUNT_NO = {"de": "Nein, korrigieren", "fr": "Non, corriger", "it": "No, correggi", "en": "No, correct",
+             "pt": "Não, corrigir", "sq": "Jo, korrigjo"}
 AMOUNT_FIX = {
     "de": "Korrigieren Sie den Betrag oben im Feld und tippen Sie dann auf «Fragen».",
     "fr": "Corrigez le montant dans le champ ci-dessus, puis appuyez sur «Fragen».",
     "it": "Corregga l'importo nel campo qui sopra e poi tocchi «Fragen».",
     "en": "Correct the amount in the field above, then tap «Fragen».",
+    "pt": "Corrija o valor no campo acima e depois toque em «Fragen».",
+    "sq": "Korrigjoni shumën në fushën më lart, pastaj prekni «Fragen».",
 }
 LABEL_UPLOAD = "Oder Audiodatei hochladen (wav, mp3, m4a)"
 HEARD_NOTE = "Erkannt mit {model} in {seconds} s"
