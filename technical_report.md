@@ -96,8 +96,8 @@ Pythia is built for **c) sovereign Swiss cloud** and can be deployed **a) on-pre
 | 10 test questions as audio (Basel, Bern, Valais, Central Switzerland, French) with expected behaviour, 2 synthetic bills | CSS challenge repo, `data/` | synthetic, provided by CSS |
 | Knowledge texts on cost sharing (DE, FR) | paraphrased from bag.admin.ch and priminfo.admin.ch | admin.ch allows reproduction only with consent, so the texts are written in our own words |
 | Contact channels for the handover | css.ch, read 04.12.2026 | public |
-| Set H: 20 holdout questions (variations of the CSS cases, caps, used-up Franchise, Bernese German as text, Italian, medical question) | written by the team before the first run | own work, CC-BY-4.0 |
-| Set C: 100 synthetic questions, plus 400 dialect versions (Basel, Bern, Lucerne, Valais) | generated (`eval.synthetic_questions`, `eval.dialect_translate`) | own, synthetic; dialect versions not yet checked by speakers |
+| Set H: 20 holdout questions (variations of the CSS cases, caps, used-up Franchise, Bernese German as text, Italian, medical question) | written by the team before the first run | own work, CDLA-Permissive-2.0 |
+| Set C: 100 synthetic questions, plus 400 dialect versions (Basel, Bern, Lucerne, Valais) | generated (`eval.synthetic_questions`, `eval.dialect_translate`) | own, synthetic, CDLA-Permissive-2.0; dialect versions not yet checked by speakers |
 | Set B: SwissDial, 200 sentences in 4 dialects | SwissDial | CC BY-NC 4.0, only aggregates in the repo |
 
 No real customer data and no confidential CSS data were used. Uploaded audio is written to a temporary file and deleted right after decoding. The audit log stores metadata only (intent, status, timings), no question or answer text. Known conflict in the sources: the priminfo FAQ still gives the old maternity rule (from week 13), so the rule from 2027 comes only from the BAG page.
@@ -182,7 +182,13 @@ cd src && ../.venv/bin/python -m unittest -v          # offline tests (mock back
 
 ## License
 
-Creative Commons Attribution 4.0 (CC-BY-4.0). All HackApertus projects are open-sourced.
+All Hack Apertus projects are open source (Terms & Conditions, section 6). The licence depends on the content:
+
+- **Code and model weights:** Apache-2.0 (`LICENSE` in the repo).
+- **Documentation, designs, texts and presentations** (this report, the pitch deck, the demo video): Creative Commons Attribution 4.0 (CC-BY-4.0).
+- **Datasets we submit** (sets H and C): CDLA-Permissive-2.0.
+
+Third-party data keeps its own licence (see section 4, e.g. SwissDial CC BY-NC 4.0).
 
 ## References
 
