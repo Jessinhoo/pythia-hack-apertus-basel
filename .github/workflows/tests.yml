@@ -1,0 +1,24 @@
+# Offline test suite on every push and PR: mock model, BM25 search, no keys, no network calls.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  mock-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LLM_MODE: mock
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install (light dependencies only, no torch / Whisper)
+        run: pip install pytest python-dotenv requests "streamlit~=1.67.0" langdetect pymupdf4llm
+      - name: Run tests
+        working-directory: src
+        run: python -m pytest -q tests
