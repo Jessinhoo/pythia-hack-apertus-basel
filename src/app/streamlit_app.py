@@ -9,6 +9,7 @@ Colors, fonts, spacing, radius and the focus ring come from `tokens.css` only;
 from __future__ import annotations
 
 import base64
+import datetime
 import hashlib
 import html
 import logging
@@ -449,6 +450,9 @@ def followup_box(history: list[dict[str, Any]]) -> None:
                                        key="followup_download")
                     st.link_button(t["mail"], followup.mail_link(history, language, source_label))
                     st.link_button(t["whatsapp"], followup.whatsapp_link(history, language, source_label))
+                    st.download_button(t["pdf"], followup.html_page(history, language, source_label),
+                                       file_name="pythia-zusammenfassung.html", mime="text/html",
+                                       key="followup_pdf")
             st.html(
                 f'<div class="app-followup__advice" lang="{esc(language)}"><p><strong>{esc(t["advice_title"])}</strong></p>'
                 f'<p>{esc(t["advice_text"])}</p></div>'
@@ -456,6 +460,24 @@ def followup_box(history: list[dict[str, Any]]) -> None:
             with st.container(horizontal=True, key="followup_advice"):
                 st.link_button(t["contact"], followup.CONTACT_FORM)
                 st.link_button(t["agency"], followup.AGENCIES)
+            if agreed:  # the request carries the summary: only after consent, like mail/WhatsApp
+                st.html(f'<p lang="{esc(language)}"><strong>{esc(t["appt_title"])}</strong></p>')
+                with st.container(horizontal=True, key="followup_appt"):
+                    tomorrow = datetime.date.today() + datetime.timedelta(days=1)
+                    day = st.date_input(t["appt_day"], value=tomorrow, min_value=tomorrow, key="followup_day",
+                                        format="DD.MM.YYYY")
+                    slot = st.radio(t["appt_slot"], ["am", "pm"], format_func=lambda k: t[k], key="followup_slot")
+                    channel = st.radio(t["appt_channel"], ["callback", "visit"], format_func=lambda k: t[k],
+                                       key="followup_channel")
+                when = day.strftime("%d.%m.%Y")
+                st.caption(t["appt_text"])
+                st.code(followup.appointment_text(history, when, slot, channel, language, source_label), language=None,
+                        wrap_lines=True)
+                with st.container(horizontal=True, key="followup_appt_send"):
+                    st.link_button(t["appt_form"], followup.CONTACT_FORM)
+                    st.link_button(t["appt_mail"], followup.appointment_mail(history, when, slot, channel, language,
+                                                                              source_label))
+                st.html(f'<p class="app-translation__note" lang="{esc(language)}">{esc(t["appt_note"])}</p>')
 
 
 def _answer(question: str, slot: Any) -> None:
