@@ -14,24 +14,15 @@ Young customers often learn how the deductible (Franchise) and the co-payment (S
 
 ## 2. Architecture
 
-```
-audio (mic or file) ─► Flix (de, Swiss German) / Whisper large-v3-turbo (fr, it, en), CPU ─► transcript
-                                                                              │
-              rules (intents.py, handover.py): personal data, emergency,      │
-              medical, contract, wish for a person, recommendation, off-topic ◄┘
-                    │ fixed reply + channel, no model call          │ else
-                    ▼                                               ▼
-              handover / template reply          dialog manager (slots, read-back of numbers)
-                                                                    │
-                                       Apertus 70B ⇄ tools (search_knowledge, calculate_cost_share), max. 4 steps
-                                                                    │
-                                                         JSON answer ─► verifier (code) ─► UI
-```
+![Architecture of Frag d'CSS: caller, own server and CSCS. Speech (Flix/Whisper), rules before the model with fixed handover, dialog with read-back, Apertus 70B with the tools search_knowledge and calculate_cost_share, verifier in code, answer in the app and follow-up only with consent.](docs/architecture.svg)
+
+*Figure 1. Same stages as pitch slide 3 (speech, rules, understand, calculate, verify), plus the dialog step, the handover and the follow-up. Source: `docs/architecture.svg`.*
 
 | Component | Code | Runs where |
 |---|---|---|
 | Frontend (Streamlit, cost bar, "So rechne ich") | `src/app/` | team Mac, public over HTTPS (ADR 0009) |
-| Speech to text: `Flix-AI/flix-swissgerman-full` for de (`STT_MODEL_DE`), `deepdml/faster-whisper-large-v3-turbo-ct2` for language detection and fr/it/en | `src/speech/` | same machine, CPU |
+| Follow-up after the conversation (summary as download, mail or WhatsApp opened on the caller's device, callback and advice by a person; only after consent, Pythia sends and stores nothing) | `src/app/followup.py` | browser session |
+| Speech to text: `Flix-AI/flix-swissgerman-full` for de (`STT_MODEL_DE`), `deepdml/faster-whisper-large-v3-turbo-ct2` for language detection and all other languages (fr, it, en, pt, sq, sr/bs/hr, es) | `src/speech/` | same machine, CPU |
 | Rules for personal data, handover by case, recommendation, off-topic | `src/core/intents.py`, `src/core/handover.py` | same machine |
 | Dialog manager with slots and read-back of numbers | `src/core/dialog.py` | same machine |
 | Pipeline (max. 4 tool steps, one JSON answer, one format retry, temperature 0) | `src/core/pipeline.py` | same machine |
@@ -83,7 +74,7 @@ Pythia is built for **c) sovereign Swiss cloud** and can be deployed **a) on-pre
 ## 3. Use of Apertus
 
 - **Model:** `swiss-ai/Apertus-v1.5-70B` (primary), `Apertus-v1.5-8B` (local, air-gap option)
-- **How it is used:** inference with agents and tool use (`search_knowledge`, `calculate_cost_share`): Apertus reads the amounts from the spoken question and calls the calculator, chooses the source, asks back when a value is missing and writes the answer in the caller's language (DE, FR, IT)
+- **How it is used:** inference with agents and tool use (`search_knowledge`, `calculate_cost_share`): Apertus reads the amounts from the spoken question and calls the calculator, chooses the source, asks back when a value is missing and writes the answer in the caller's language (de, fr, it, en; since 5 December also pt, sq, sr/bs/hr, es)
 - **Where it runs:** hosted endpoint at CSCS, fallback Keera gateway, local 8B via MLX
 
 **Setup.** `src/core/model.py` is the only place that calls a model. It has three backends: `remote`, `local` and `mock` (offline and deterministic for tests and CI). Native tool calling works on CSCS once every tool parameter has a description; without one, the endpoint rejected the schema with HTTP 400. For `mlx_lm.server`, a JSON action protocol replaces native tool calls. We do not use thinking variants, because they do not support tool calls. Requests run at temperature 0. The system prompt fixes the answer language detected in code and asks for Standard German with Swiss spelling, also for dialect questions. Apertus followed that line only when it was repeated next to the question.

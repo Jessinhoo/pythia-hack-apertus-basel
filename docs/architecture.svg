@@ -1,0 +1,166 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 870" width="1280" height="870" font-family="Mulish, 'Museo Sans', 'Liberation Sans', Helvetica, Arial, sans-serif" role="img" aria-label="Architecture of Frag d'CSS: speech, rules, dialog, Apertus with knowledge search and calculator, verifier, answer, follow-up">
+<defs>
+<linearGradient id="grad" x1="0" y1="0" x2="1" y2="0"><stop offset="0.2" stop-color="#00327D"/><stop offset="0.7" stop-color="#0078BB"/><stop offset="1" stop-color="#00A4E0"/></linearGradient>
+<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#0078BB"/></marker>
+<marker id="arrS" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10 0 L0 5 L10 10 z" fill="#0078BB"/></marker>
+<filter id="sh" x="-5%" y="-5%" width="110%" height="120%"><feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#626874" flood-opacity="0.10"/></filter>
+<style>
+.zone { font-size: 15px; font-weight: 700; fill: #00327D; letter-spacing: .5px; text-transform: uppercase; }
+.zsub { font-size: 12.5px; fill: #4D70A4; }
+.eyebrow { font-size: 12px; font-weight: 700; fill: #4D70A4; letter-spacing: 1.2px; }
+.title { font-size: 17px; font-weight: 700; fill: #00327D; }
+.body { font-size: 12.5px; fill: #00327D; }
+.b { font-weight: 700; }
+.inv { fill: #FFFFFF; }
+.eyebrow.inv { fill: #9FD3F0; }
+.lab { font-size: 12px; font-weight: 700; fill: #0078BB; }
+.head { font-size: 22px; font-weight: 300; fill: #00327D; }
+.head b { font-weight: 700; }
+</style></defs>
+<rect width="1280" height="870" fill="#FFFFFF"/>
+<rect width="1280" height="6" fill="url(#grad)"/>
+<text x="20" y="40" class="head">Apertus understands and explains. <tspan font-weight="700">Calculating and checking happen in code.</tspan></text>
+<rect x="10" y="60" width="235" height="795" rx="14" fill="#FFFFFF" stroke="#4D70A4" stroke-width="1.5" stroke-dasharray="7 6"/>
+<text x="26" y="86" class="zone">Caller</text>
+<text x="26" y="105" class="zsub">browser or myCSS app</text>
+<rect x="258" y="60" width="707" height="795" rx="14" fill="#FCFCFA" stroke="#4D70A4" stroke-width="1.5" stroke-dasharray="7 6"/>
+<text x="274" y="86" class="zone">Own server</text>
+<text x="274" y="105" class="zsub">today the team Mac, in production at CSS</text>
+<rect x="978" y="60" width="292" height="795" rx="14" fill="#FFFFFF" stroke="#4D70A4" stroke-width="1.5" stroke-dasharray="7 6"/>
+<text x="994" y="86" class="zone">CSCS, Switzerland</text>
+<text x="994" y="105" class="zsub">Swiss AI inference API</text>
+<rect x="25" y="120" width="205" height="125" rx="8" fill="#FFFFFF" stroke="#D6D6D6" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="25" y="120" width="205" height="5" rx="2" fill="url(#grad)"/>
+<text x="39" y="146" class="eyebrow">QUESTION</text>
+<text x="39" y="169" class="title">Voice or audio file</text>
+<text x="39" y="192" class="body">Swiss German, de, fr, it, en;</text>
+<text x="39" y="209" class="body">since 5 Dec. also pt, sq,</text>
+<text x="39" y="226" class="body">sr/bs/hr, es</text>
+<text x="25" y="268" class="lab">to the server over HTTPS</text>
+<text x="25" y="284" class="lab">(hackathon: Cloudflare tunnel,</text>
+<text x="25" y="300" class="lab">ADR 0009)</text>
+<rect x="275" y="120" width="165" height="145" rx="8" fill="#FFFFFF" stroke="#D6D6D6" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="275" y="120" width="165" height="5" rx="2" fill="url(#grad)"/>
+<text x="289" y="146" class="eyebrow">SPEECH</text>
+<text x="289" y="169" class="title">Flix / Whisper</text>
+<text x="289" y="192" class="body">Flix: Swiss German, de</text>
+<text x="289" y="209" class="body">Whisper turbo: language</text>
+<text x="289" y="226" class="body">ID and all other</text>
+<text x="289" y="243" class="body">languages</text>
+<text x="289" y="260" class="body">CPU, open weights</text>
+<rect x="465" y="120" width="165" height="145" rx="8" fill="#FFFFFF" stroke="#D6D6D6" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="465" y="120" width="165" height="5" rx="2" fill="url(#grad)"/>
+<text x="479" y="146" class="eyebrow">RULES</text>
+<text x="479" y="169" class="title">Before the model</text>
+<text x="479" y="192" class="body">Emergency (144), medical,</text>
+<text x="479" y="209" class="body">personal data, contract,</text>
+<text x="479" y="226" class="body">recommendation,</text>
+<text x="479" y="243" class="body">off-topic</text>
+<rect x="655" y="120" width="165" height="145" rx="8" fill="#FFFFFF" stroke="#D6D6D6" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="655" y="120" width="165" height="5" rx="2" fill="url(#grad)"/>
+<text x="669" y="146" class="eyebrow">DIALOG</text>
+<text x="669" y="169" class="title">Slots, read-back</text>
+<text x="669" y="192" class="body">Missing value: ask back</text>
+<text x="669" y="209" class="body">Every CHF amount heard</text>
+<text x="669" y="226" class="body">is confirmed first</text>
+<text x="669" y="243" class="body">(«Stimmt das?»)</text>
+<rect x="995" y="120" width="258" height="420" rx="8" fill="#00327D" stroke="#00327D" stroke-width="1.2" filter="url(#sh)"/>
+<text x="1009" y="146" class="eyebrow inv">UNDERSTAND</text>
+<text x="1009" y="169" class="title inv">Apertus v1.5 70B</text>
+<text x="1009" y="192" class="body inv">Reads the amounts from the</text>
+<text x="1009" y="209" class="body inv">question, calls the tools,</text>
+<text x="1009" y="226" class="body inv">asks back, explains in the</text>
+<text x="1009" y="243" class="body inv">caller's language</text>
+<text x="1009" y="260" class="body inv">Temperature 0, max. 4 tool</text>
+<text x="1009" y="277" class="body inv">steps, one JSON answer</text>
+<line x1="1009" y1="286" x2="1239" y2="286" stroke="#4D70A4"/>
+<text x="1009" y="304" class="body b inv">Never computes an amount</text>
+<text x="1009" y="321" class="body b inv">itself: the calculator does</text>
+<line x1="1009" y1="330" x2="1239" y2="330" stroke="#4D70A4"/>
+<text x="1009" y="348" class="body inv">Fallback: Keera event gateway</text>
+<text x="1009" y="365" class="body inv">Air-gap option: Apertus 8B</text>
+<text x="1009" y="382" class="body inv">local (quality not measured)</text>
+<line x1="1009" y1="391" x2="1239" y2="391" stroke="#4D70A4"/>
+<text x="1009" y="409" class="body inv">Answer language is detected</text>
+<text x="1009" y="426" class="body inv">in code and repeated next to</text>
+<text x="1009" y="443" class="body inv">the question</text>
+<path d="M230 180 L275 180" fill="none" stroke="#0078BB" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M440 180 L465 180" fill="none" stroke="#0078BB" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M630 180 L655 180" fill="none" stroke="#0078BB" stroke-width="2" marker-end="url(#arr)"/>
+<path d="M820 180 L995 180" fill="none" stroke="#0078BB" stroke-width="2" marker-end="url(#arr)"/>
+<text x="840" y="172" class="lab">transcript + slots</text>
+<rect x="770" y="285" width="185" height="110" rx="8" fill="#F7F7F4" stroke="#D6D6D6" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="770" y="285" width="185" height="5" rx="2" fill="url(#grad)"/>
+<text x="784" y="311" class="eyebrow">KNOWLEDGE</text>
+<text x="784" y="334" class="title">Knowledge base</text>
+<text x="784" y="357" class="body">tool search_knowledge:</text>
+<text x="784" y="374" class="body">KVG/KVV, BAG, ch.ch, CSS;</text>
+<text x="784" y="391" class="body">de/fr/it; bge-m3 + BM25</text>
+<rect x="770" y="405" width="185" height="125" rx="8" fill="#F7F7F4" stroke="#D6D6D6" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="770" y="405" width="185" height="5" rx="2" fill="url(#grad)"/>
+<text x="784" y="431" class="eyebrow">CALCULATE</text>
+<text x="784" y="454" class="title">Calculator</text>
+<text x="784" y="477" class="body">tool calculate_cost_share:</text>
+<text x="784" y="494" class="body">Franchise, 10 % Selbstbehalt,</text>
+<text x="784" y="511" class="body">cap CHF 700 (child 350),</text>
+<text x="784" y="528" class="body">hospital CHF 15 per day</text>
+<path d="M955 340 L995 340" fill="none" stroke="#0078BB" stroke-width="2" marker-start="url(#arrS)" marker-end="url(#arr)"/>
+<path d="M955 467 L995 467" fill="none" stroke="#0078BB" stroke-width="2" marker-start="url(#arrS)" marker-end="url(#arr)"/>
+<rect x="275" y="310" width="355" height="140" rx="8" fill="#FCF2E3" stroke="#A3833C" stroke-width="1.2" filter="url(#sh)"/>
+<text x="289" y="336" class="eyebrow">HANDOVER</text>
+<text x="289" y="359" class="title">Fixed reply and channel, no model call</text>
+<text x="289" y="382" class="body">Emergency: 144 and the 24 h medical line</text>
+<text x="289" y="399" class="body">Contract: customer service 0844 277 277</text>
+<text x="289" y="416" class="body">Person: agency finder · premiums: priminfo</text>
+<text x="289" y="433" class="body b">Personal data: the bot stops</text>
+<path d="M547 265 L547 310" fill="none" stroke="#0078BB" stroke-width="2" marker-end="url(#arr)"/>
+<text x="555" y="292" class="lab">rule hits</text>
+<rect x="770" y="555" width="185" height="135" rx="8" fill="#FFFFFF" stroke="#D6D6D6" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="770" y="555" width="185" height="5" rx="2" fill="url(#grad)"/>
+<text x="784" y="581" class="eyebrow">VERIFY</text>
+<text x="784" y="604" class="title">Verifier (code)</text>
+<text x="784" y="627" class="body">Quote verbatim in a</text>
+<text x="784" y="644" class="body">retrieved source, every</text>
+<text x="784" y="661" class="body">CHF amount backed,</text>
+<text x="784" y="678" class="body">no invented exemption</text>
+<path d="M1124 540 L1124 615 L955 615" fill="none" stroke="#0078BB" stroke-width="2" marker-end="url(#arr)"/>
+<text x="990" y="607" class="lab">JSON answer</text>
+<rect x="25" y="480" width="205" height="180" rx="8" fill="#FFFFFF" stroke="#D6D6D6" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="25" y="480" width="205" height="5" rx="2" fill="url(#grad)"/>
+<text x="39" y="506" class="eyebrow">ANSWER</text>
+<text x="39" y="529" class="title">In the app</text>
+<text x="39" y="552" class="body">Amount and cost bar,</text>
+<text x="39" y="569" class="body">«So rechne ich»,</text>
+<text x="39" y="586" class="body">source with link,</text>
+<text x="39" y="603" class="body">first reply: «I am an AI»</text>
+<text x="39" y="620" class="body">Check failed: shown with</text>
+<text x="39" y="637" class="body">a warning, not confirmed</text>
+<path d="M770 630 L230 630" fill="none" stroke="#0078BB" stroke-width="2" marker-end="url(#arr)"/>
+<text x="600" y="622" class="lab">checked answer</text>
+<path d="M450 450 L450 520 L230 520" fill="none" stroke="#0078BB" stroke-width="2" marker-end="url(#arr)"/>
+<text x="300" y="512" class="lab">fixed reply</text>
+<rect x="25" y="690" width="205" height="150" rx="8" fill="#EBF6EC" stroke="#2E7D32" stroke-width="1.2" filter="url(#sh)"/>
+<text x="39" y="716" class="eyebrow">FOLLOW-UP</text>
+<text x="39" y="739" class="title">Only with consent</text>
+<text x="39" y="762" class="body">Summary: download, own</text>
+<text x="39" y="779" class="body">mail or WhatsApp;</text>
+<text x="39" y="796" class="body">callback, advice by a</text>
+<text x="39" y="813" class="body">person. Pythia sends and</text>
+<text x="39" y="830" class="body">stores nothing.</text>
+<path d="M127 660 L127 690" fill="none" stroke="#0078BB" stroke-width="2" marker-end="url(#arr)"/>
+<rect x="275" y="715" width="680" height="125" rx="8" fill="#F7F7F4" stroke="#D6D6D6" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="275" y="715" width="680" height="5" rx="2" fill="url(#grad)"/>
+<text x="289" y="741" class="eyebrow">STAYS ON OUR SERVER</text>
+<text x="289" y="764" class="title">Audio, speech and search models, index, rules, calculator</text>
+<text x="289" y="787" class="body">Audio is deleted right after decoding. The audit log keeps metadata only (intent, status,</text>
+<text x="289" y="804" class="body">timings), no question or answer text. All components use open weights; changing</text>
+<text x="289" y="821" class="body">LLM_BASE_URL in .env moves the model to an on-premise vLLM server.</text>
+<rect x="995" y="715" width="258" height="125" rx="8" fill="#F7F7F4" stroke="#D6D6D6" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="995" y="715" width="258" height="5" rx="2" fill="url(#grad)"/>
+<text x="1009" y="741" class="eyebrow">LEAVES THE SERVER</text>
+<text x="1009" y="764" class="title">Transcript text only</text>
+<text x="1009" y="787" class="body">Question text and tool results</text>
+<text x="1009" y="804" class="body">go to Apertus at CSCS.</text>
+<text x="1009" y="821" class="body">No audio goes to a model</text>
+<text x="1009" y="838" class="body">provider.</text>
+</svg>
