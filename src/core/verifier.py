@@ -112,6 +112,21 @@ def _unsupported_exceptions(answer_text: str, cited: str) -> list[str]:
 
 
 _SENTENCE = re.compile(r"(?<=[.!?:])\s+|\n+")
+_MIN_PIECE = 25  # shorter pieces could be stitched into a statement the source does not make
+
+
+def _repair_piece(piece: str, chunk: str, sentences: list[str]) -> str | None:
+    """`piece` if verbatim in `chunk`; else the one source sentence whose words contain all of the
+    piece's words in order (nothing added, at most 40 % left out); else None."""
+    if _quoted(_normalise(piece), _normalise(chunk)):
+        return piece
+    words = _normalise(piece).split()
+    for sentence in sentences:
+        source = _normalise(sentence).strip(_EDGE).split()
+        it = iter(source)
+        if all(w.strip(_EDGE) in (s.strip(_EDGE) for s in it) for w in words) and len(words) >= 0.6 * len(source):
+            return sentence.strip(_EDGE)
+    return None
 
 
 def snap_quotes(answer: Answer, sources: dict[str, str], threshold: float = 0.9) -> list[str]:
@@ -127,7 +142,26 @@ def snap_quotes(answer: Answer, sources: dict[str, str], threshold: float = 0.9)
         chunk = sources.get(citation.source)
         if not chunk or not citation.quote or _quoted(_normalise(citation.quote), _normalise(chunk)):
             continue
+        # H20 (05.12.): verbatim quote, but from another chunk retrieved in this run.
+        elsewhere = [sid for sid, text in sources.items()
+                     if sid != citation.source and text and _quoted(_normalise(citation.quote), _normalise(text))]
+        if elsewhere:
+            citation.source = elsewhere[0]
+            snapped.append(citation.source)
+            continue
+        # H06 (05.12.): sentences that each stand verbatim in the chunk, in order, with words left
+        # out in between. Mark the cut with an ellipsis instead of hiding it; pieces must be long.
+        # A piece with words left out inside a sentence is replaced by the whole source sentence.
         sentences = [x.strip(" *#-") for x in _SENTENCE.split(chunk) if x.strip(" *#-")]
+        pieces = [p.strip(_EDGE) for p in _SENTENCE.split(citation.quote) if p.strip(_EDGE)]
+        if len(pieces) > 1 and all(len(p) >= _MIN_PIECE for p in pieces):
+            repaired = [_repair_piece(p, chunk, sentences) for p in pieces]
+            if all(repaired):
+                joined = " … ".join(repaired)
+                if _quoted(_normalise(joined), _normalise(chunk)):
+                    citation.quote = joined
+                    snapped.append(citation.source)
+                    continue
         target = _normalise(citation.quote)
         best, best_ratio = None, 0.0
         for i in range(len(sentences)):

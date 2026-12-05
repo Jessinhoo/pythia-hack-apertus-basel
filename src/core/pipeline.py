@@ -244,16 +244,21 @@ def _parse_arguments(arguments: Any) -> dict[str, Any]:
 
 
 AMOUNT_REPAIR = (
-    "Your answer contains amounts that are not in the sources or the question: {amounts}. "
-    "Answer again without them (explain in words), same JSON format."
+    "Your answer contains amounts or years that are not in the sources or the question: {amounts}. "
+    "Answer again without them (explain in words; for a year say \"the year of treatment\" or "
+    "\"the previous year\"), same JSON format."
 )
 
 
 def _invented_amounts(answer: Answer, sources: dict[str, str], question: str) -> str:
-    """Amounts the verifier would reject, as text ("CHF 150, CHF 2500"); empty if none."""
+    """Amounts and years the verifier would reject, as text ("CHF 150, year 2025"); empty if none.
+
+    Holdout H12 (05.12.): the system prompt forbids invented years, Apertus still writes "2025"
+    for a question without a year. One repair round fixes it like an invented amount.
+    """
     if answer.status != "answered":
         return ""
-    failures = [f for f in verify(answer, sources, question).failures if f.startswith("amount CHF")]
+    failures = [f for f in verify(answer, sources, question).failures if f.startswith(("amount CHF", "year "))]
     return ", ".join(f.split(" not found")[0].removeprefix("amount ") for f in failures)
 
 
