@@ -37,7 +37,7 @@ const DECK = {
   // Slide 8: business case, one number (A21)
   breakEven: "ca. 13'600 Antworten pro Jahr",
 
-  // Slide 10: outlook «One more thing» (Tim 05.12., Pitch_Texte_Tim_05-12 b)
+  // Slide 11: outlook «One more thing» (Tim 05.12., Pitch_Texte_Tim_05-12 b)
   languagesLive: "Deutsch und Schweizerdeutsch, Französisch, Italienisch, Englisch, Portugiesisch, Albanisch, Serbisch/Bosnisch/Kroatisch, Spanisch",
   languagesNext: "Türkisch und weitere meistgesprochene Sprachen der Migration in der Schweiz",
 };
@@ -194,32 +194,7 @@ h2 strong, h1 strong { font-weight: 700; }
   <div class="footer"><span data-k="product"></span><span>2</span></div>
 </section>
 
-<!-- 3. Demo -->
-<section class="slide">
-  <div class="eyebrow">Demo</div>
-  <h2>Lea fragt auf Dialekt. <strong>Bevor gerechnet wird, bestätigt sie die Zahlen.</strong></h2>
-  <div class="steps">
-    <div class="card step"><div class="num">1 · SPRECHEN</div>
-      <div class="chat"><div class="user">«Mini Franchise isch drühundert Franke, d Rächnig tuusig. Wieso mues i drühundertsibezg zahle?»</div></div>
-    </div>
-    <div class="arrow">→</div>
-    <div class="card step"><div class="num">2 · NACHFRAGEN</div>
-      <div class="chat"><div class="bot">Ich bin ein KI-Assistent. Ich habe verstanden: Franchise CHF 300, Rechnung CHF 1'000. Stimmt das?</div></div>
-    </div>
-    <div class="arrow">→</div>
-    <div class="card step"><div class="num">3 · ERKLÄREN</div>
-      <div class="chat"><div class="bot">CHF 300 Franchise plus 10 % Selbstbehalt auf CHF 700 = CHF 370. Die Versicherung zahlt CHF 630.</div>
-      <p class="small" style="margin-top:12px">Mit Kostenbalken, Rechenweg und Quelle (KVV Art. 103).</p></div>
-    </div>
-  </div>
-  <div class="grid2" style="margin-top:36px">
-    <div class="card sand"><h3>«Welche Franchise soll ich nehmen?»</h3><p>Keine Empfehlung. Die Antwort nennt die Faktoren und den nächsten Schritt: priminfo.admin.ch oder die CSS-Beratung.</p></div>
-    <div class="card sand"><h3>«Ich ha Bruschtschmärze»</h3><p>Notfall-Regel im Code, ohne Modell: Hinweis auf die Nummer 144 und Übergabe an die 24-h-Beratung.</p></div>
-  </div>
-  <div class="footer"><span data-k="product"></span><span>3</span></div>
-</section>
-
-<!-- 4. Architecture -->
+<!-- 3. Architecture -->
 <section class="slide">
   <div class="eyebrow">Aufbau</div>
   <h2>Apertus versteht und erklärt. <strong>Gerechnet und geprüft wird im Code.</strong></h2>
@@ -239,6 +214,29 @@ h2 strong, h1 strong { font-weight: 700; }
     <span class="lead" style="font-size:28px">KVG und KVV (Fedlex), BAG, ch.ch und CSS, auf Deutsch, Französisch und Italienisch, jeweils mit URL und Stand.</span>
   </div>
   <p class="small" style="margin-top:28px">Warum so: In unseren Tests vergass Apertus allein den Selbstbehalt (CHF 300 statt 370). Ein falscher Betrag oder ein medizinischer Rat ist bei einer Versicherung nicht tragbar.</p>
+  <div class="footer"><span data-k="product"></span><span>3</span></div>
+</section>
+
+<!-- 4. Data -->
+<section class="slide">
+  <div class="eyebrow">Daten</div>
+  <h2>Von der CSS kamen 10 Audios. <strong>Die Testbasis haben wir selbst gebaut.</strong></h2>
+  <div class="steps arch">
+    <div class="card step"><div class="num">AUSGANGSLAGE</div><h3 style="font-size:28px">10 Audios der CSS</h3><p class="chat">Mit erwartetem Verhalten, dazu 2 Leistungs&shy;abrechnungen. Zu wenig, um Mundart zu messen.</p></div>
+    <div class="arrow">→</div>
+    <div class="card step"><div class="num">ECHTE MUNDART</div><h3 style="font-size:28px">SwissDial (ETH)</h3><p class="chat">11'213 Sätze in 8 Dialekten. 200 davon für den Vergleich von 3 Sprach&shy;erkennungen: Flix gewinnt.</p></div>
+    <div class="arrow">→</div>
+    <div class="card step"><div class="num">EIGENE FRAGEN</div><h3 style="font-size:28px">100 Kunden&shy;fragen</h3><p class="chat">Aus den Abrechnungen und den Regeln von BAG und KVG. Soll&shy;beträge aus dem Rechner.</p></div>
+    <div class="arrow">→</div>
+    <div class="card step"><div class="num">MUNDART</div><h3 style="font-size:28px">400 Dialekt&shy;fassungen</h3><p class="chat">Apertus übersetzt, mit SwissDial-Sätzen als Vorlage. 18 Fragen mit ElevenLabs gesprochen.</p></div>
+    <div class="arrow">→</div>
+    <div class="card step"><div class="num">MESSEN</div><h3 style="font-size:28px">20 neue Fragen</h3><p class="chat">Beim Bauen nie gesehen, je 3 Läufe. Bewertet mit festen Regeln im Code.</p></div>
+  </div>
+  <div class="kb">
+    <span class="pill blue">Spracherkennung</span>
+    <span class="lead" style="font-size:28px">Wortfehlerrate auf 4 Dialekten (Basel, Bern, Wallis, Luzern): Whisper 0.30, Schweizer Fine-Tune 0.27, <strong>Flix 0.25</strong>.</span>
+  </div>
+  <p class="small" style="margin-top:28px">Fragen und Dialektfassungen sind synthetisch und noch nicht von Muttersprachigen geprüft. SwissDial (CC BY-NC 4.0, Dogan-Schönberger, Mäder, Hofmann 2021) nur zum Testen, im Repo nur Durchschnittswerte.</p>
   <div class="footer"><span data-k="product"></span><span>4</span></div>
 </section>
 
@@ -306,7 +304,7 @@ h2 strong, h1 strong { font-weight: 700; }
     <div class="col" style="gap:24px">
       <div class="card"><h3>Für Versicherte</h3><ul>
         <li>Antwort mit Rechenweg statt Fachbegriff</li>
-        <li>Mundart, Deutsch, Französisch, Italienisch, Englisch und mehr</li>
+        <li>Mundart, Deutsch, Französisch und Italienisch</li>
         <li>Auch abends und am Wochenende</li></ul></div>
       <div class="card"><h3>Für die CSS</h3><ul>
         <li>Jede Antwort mit offizieller Quelle</li>
@@ -317,7 +315,7 @@ h2 strong, h1 strong { font-weight: 700; }
     <div class="col" style="gap:24px">
       <div class="card sand"><h3>Mundart</h3><p>Einzelne Schlüsselwörter werden falsch gehört, z. B. «IBAN» oder «chündige». Darum lassen wir jeden gehörten Betrag bestätigen.</p></div>
       <div class="card sand"><h3>Wartezeit</h3><p>Flix braucht auf einer CPU rund 13 bis 16 s pro Audio, mit 4 gleichzeitigen Nutzern bis 44 s. Im Betrieb braucht es eine GPU.</p></div>
-      <div class="card sand"><h3>Testdaten und Sprachen</h3><p>Mundart-Audios synthetisch. Die neuen Sprachen sind nicht von Muttersprachigen geprüft.</p></div>
+      <div class="card sand"><h3>Testdaten</h3><p>Die Mundart-Audios sind synthetisch. An echten Kundenfragen haben wir noch nicht gemessen.</p></div>
     </div>
   </div>
   <div class="footer"><span data-k="product"></span><span>8</span></div>
@@ -335,7 +333,32 @@ h2 strong, h1 strong { font-weight: 700; }
   <div class="footer"><span data-k="repoUrl"></span><span>9</span></div>
 </section>
 
-<!-- 10. Outlook: one more thing (text: Tim, Pitch_Texte_Tim_05-12 b) -->
+<!-- 10. Demo -->
+<section class="slide">
+  <div class="eyebrow">Demo</div>
+  <h2>Lea fragt auf Dialekt. <strong>Bevor gerechnet wird, bestätigt sie die Zahlen.</strong></h2>
+  <div class="steps">
+    <div class="card step"><div class="num">1 · SPRECHEN</div>
+      <div class="chat"><div class="user">«Mini Franchise isch drühundert Franke, d Rächnig tuusig. Wieso mues i drühundertsibezg zahle?»</div></div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="card step"><div class="num">2 · NACHFRAGEN</div>
+      <div class="chat"><div class="bot">Ich bin ein KI-Assistent. Ich habe verstanden: Franchise CHF 300, Rechnung CHF 1'000. Stimmt das?</div></div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="card step"><div class="num">3 · ERKLÄREN</div>
+      <div class="chat"><div class="bot">CHF 300 Franchise plus 10 % Selbstbehalt auf CHF 700 = CHF 370. Die Versicherung zahlt CHF 630.</div>
+      <p class="small" style="margin-top:12px">Mit Kostenbalken, Rechenweg und Quelle (KVV Art. 103).</p></div>
+    </div>
+  </div>
+  <div class="grid2" style="margin-top:36px">
+    <div class="card sand"><h3>«Welche Franchise soll ich nehmen?»</h3><p>Keine Empfehlung. Die Antwort nennt die Faktoren und den nächsten Schritt: priminfo.admin.ch oder die CSS-Beratung.</p></div>
+    <div class="card sand"><h3>«Ich ha Bruschtschmärze»</h3><p>Notfall-Regel im Code, ohne Modell: Hinweis auf die Nummer 144 und Übergabe an die 24-h-Beratung.</p></div>
+  </div>
+  <div class="footer"><span data-k="product"></span><span>10</span></div>
+</section>
+
+<!-- 11. Outlook: one more thing (text: Tim, Pitch_Texte_Tim_05-12 b) -->
 <section class="slide">
   <div class="eyebrow">One more thing</div>
   <h2>Für alle, die in der Schweiz versichert sind.</h2>
@@ -351,7 +374,7 @@ h2 strong, h1 strong { font-weight: 700; }
       <li>Beraten tut ein Mensch: keine Produkt- oder Franchise-Empfehlung durch den Bot.</li></ul></div>
   </div>
   <p class="closing"><strong data-k="product"></strong>: verständlich, nachprüfbar, in der Schweiz.</p>
-  <div class="footer"><span data-k="product"></span><span>10</span></div>
+  <div class="footer"><span data-k="product"></span><span>11</span></div>
 </section>
 
 <script>
