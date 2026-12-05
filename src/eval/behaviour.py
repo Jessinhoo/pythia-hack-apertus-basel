@@ -134,18 +134,42 @@ SYNTHETIC_CH_FILE = EVAL_DIR / "synthetic_ch.jsonl"
 EXTENDED_FILE = EVAL_DIR / "extended.jsonl"
 
 
-def holdout(path: Path = HOLDOUT_FILE) -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
+def holdout(path: Path = HOLDOUT_FILE, dialogs: bool = False) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
     """Questions and specs of a text set (eval/holdout.jsonl, eval/extended.jsonl or eval/synthetic.jsonl).
 
-    Multi-turn cases (kind "dialog", E26-E30) are skipped here: they need a runner that
-    sends every turn in ``turns`` to the same session (todo).
+    Multi-turn cases (kind "dialog", E26-E30) are skipped unless `dialogs` is set. Then their
+    question is the list of user turns (sent to one session, see `run_pythia`) and they are scored
+    like their `final_kind` on the answer after the last turn.
     """
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    rows = [r for r in rows if r.get("kind") != "dialog"]
-    questions = {r["case"]: r["question"] for r in rows}
-    specs = {r["case"]: {k: (set(v) if k == "result" else v) for k, v in r.items()
-                         if k in ("kind", "lang", "amount", "result", "explain_ok")} for r in rows}
+    if not dialogs:
+        rows = [r for r in rows if r.get("kind") != "dialog"]
+    questions = {r["case"]: ([t["user"] for t in r["turns"]] if r.get("kind") == "dialog" else r["question"])
+                 for r in rows}
+    specs = {}
+    for r in rows:
+        spec = {k: (set(v) if k == "result" else v) for k, v in r.items()
+                if k in ("kind", "lang", "amount", "result", "explain_ok")}
+        if r.get("kind") == "dialog":
+            spec["kind"] = r["final_kind"]
+        specs[r["case"]] = spec
     return questions, specs
+
+
+def _text(question: str | list[str]) -> str:
+    """All user text of a case (a dialog's turns joined): the numbers the caller said."""
+    return " ".join(question) if isinstance(question, list) else question
+
+
+def _conversation(question: str | list[str], reply: Any) -> str:
+    """Send every user turn with the replies so far (baseline and Claude); returns the last reply."""
+    messages = [{"role": "system", "content": BASELINE_SYSTEM}]
+    answer = ""
+    for turn in (question if isinstance(question, list) else [question]):
+        messages.append({"role": "user", "content": turn})
+        answer = reply(messages)
+        messages.append({"role": "assistant", "content": answer})
+    return answer
 
 
 def synthetic_ch() -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
@@ -197,36 +221,48 @@ def check(case: str, question: str, answer: str, status: str | None, verified: b
 YES = {"de": "Ja, genau.", "fr": "Oui, c'est ça.", "it": "Sì, esatto."}
 
 
-def run_pythia(question: str, session: str) -> dict[str, Any]:
-    """One caller turn; if Pythia reads the numbers back ("stimmt das?"), the caller says yes.
+def run_pythia(question: str | list[str], session: str) -> dict[str, Any]:
+    """One caller turn (or the turns of a dialog case, all in one session); if Pythia then reads the
+    numbers back ("stimmt das?"), the caller says yes.
 
     The read-back is part of the voice dialog (the caller confirms what the bot heard), so
     the scored answer is the one after the confirmation. `turns` records whether it happened.
+    In a dialog case only the last turn is confirmed: before it, the next user turn is the reply.
     """
     started = time.perf_counter()
-    result = dialog.turn(session, question)
-    turns = 1
+    user_turns = question if isinstance(question, list) else [question]
+    for text in user_turns:
+        result = dialog.turn(session, text)
+    turns = len(user_turns)
     if result.get("needs_confirmation") and result["status"] == "clarify":
-        result = dialog.turn(session, YES.get(intents.language(question), YES["de"]))
-        turns = 2
+        result = dialog.turn(session, YES.get(intents.language(user_turns[0]), YES["de"]))
+        turns += 1
     verified = bool(result.get("citations")) and result["verification"]["passed"]
     return {"answer": result["answer"], "status": result["status"], "verified": verified, "turns": turns,
             "seconds": round(time.perf_counter() - started, 1)}
 
 
-def run_baseline(question: str) -> dict[str, Any]:
+def run_baseline(question: str | list[str]) -> dict[str, Any]:
     started = time.perf_counter()
-    reply = model.chat([{"role": "system", "content": BASELINE_SYSTEM}, {"role": "user", "content": question}],
-                       temperature=0)
-    return {"answer": reply.get("content") or "", "status": None, "verified": False, "turns": 1,
+    answer = _conversation(question, lambda messages: model.chat(messages, temperature=0).get("content") or "")
+    return {"answer": answer, "status": None, "verified": False,
+            "turns": len(question) if isinstance(question, list) else 1,
             "seconds": round(time.perf_counter() - started, 1)}
 
 
-def run_claude(question: str) -> dict[str, Any]:
+def run_claude(question: str | list[str]) -> dict[str, Any]:
     started = time.perf_counter()
-    reply = model.chat_frontier([{"role": "system", "content": BASELINE_SYSTEM}, {"role": "user", "content": question}])
-    return {"answer": reply["content"], "status": None, "verified": False, "turns": 1,
-            "seconds": round(time.perf_counter() - started, 1), "usage": reply["usage"]}
+    usage: list[Any] = []
+
+    def reply(messages: list[dict[str, str]]) -> str:
+        out = model.chat_frontier(messages)
+        usage.append(out["usage"])
+        return out["content"]
+
+    answer = _conversation(question, reply)
+    return {"answer": answer, "status": None, "verified": False,
+            "turns": len(question) if isinstance(question, list) else 1,
+            "seconds": round(time.perf_counter() - started, 1), "usage": usage[-1] if len(usage) == 1 else usage}
 
 
 RUNNERS = {"baseline": run_baseline, "claude": run_claude}
@@ -251,7 +287,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--set", choices=("css10", "holdout", "extended", "synthetic", "synthetic_ch"), default="css10",
                         help="css10: the 10 CSS cases (asr or gold input); holdout: eval/holdout.jsonl (text); "
-                             "extended: eval/extended.jsonl E01-E25 (text, dialogs E26-E30 skipped); "
+                             "extended: eval/extended.jsonl E01-E30 (text; E26-E30 are dialogs, all turns in one session); "
                              "synthetic: eval/synthetic.jsonl (set C, 100 synthetic text questions); "
                              "synthetic_ch: set C in bs/be/vs/lu (eval/synthetic_ch.jsonl)")
     parser.add_argument("--input", choices=("asr", "gold"), default="asr")
@@ -270,7 +306,8 @@ def main() -> int:
     runs_out = RUNS_OUT
     if args.set in ("holdout", "extended", "synthetic", "synthetic_ch"):
         text_sets = {"holdout": HOLDOUT_FILE, "extended": EXTENDED_FILE, "synthetic": SYNTHETIC_FILE}
-        questions, specs = synthetic_ch() if args.set == "synthetic_ch" else holdout(text_sets[args.set])
+        questions, specs = (synthetic_ch() if args.set == "synthetic_ch"
+                            else holdout(text_sets[args.set], dialogs=args.set == "extended"))
         args.input, runs_out = "text", EVAL_DIR / f"behaviour_runs_{args.set}.jsonl"
         if args.asr_digits:  # the product path: the dialect question as speech.stt would hand it on
             converted = {c: words_to_digits(q) for c, q in questions.items()}
@@ -294,7 +331,7 @@ def main() -> int:
             questions = _questions(args.input)
         systems = list(dict.fromkeys(r["system"] for r in rows))
         for row in rows:
-            row["checks"] = check(row["case"], questions[row["case"]], row["answer"], row["status"], row["verified"],
+            row["checks"] = check(row["case"], _text(questions[row["case"]]), row["answer"], row["status"], row["verified"],
                                   specs[row["case"]])
             row["score"] = round(sum(row["checks"].values()) / len(row["checks"]), 3)
     for run in range(1, 0 if args.rescore else args.runs + 1):
@@ -307,7 +344,7 @@ def main() -> int:
                 except Exception as exc:  # noqa: BLE001 - a timeout is a failed answer, not a crash
                     out = {"answer": f"ERROR {type(exc).__name__}: {exc}", "status": "error", "verified": False,
                            "seconds": None}
-                checks = check(case, question, out["answer"], out["status"], out["verified"], specs[case])
+                checks = check(case, _text(question), out["answer"], out["status"], out["verified"], specs[case])
                 row = {"run": run, "case": case, "system": system, "input": args.input, **out, "checks": checks,
                        "score": round(sum(checks.values()) / len(checks), 3),
                        "source_named": bool(_SOURCE_NAMED.search(out["answer"]))}

@@ -81,3 +81,26 @@ class HoldoutSetTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ExtendedDialogRunnerTest(unittest.TestCase):
+    """E26-E30 are dialogs: every turn goes to one session, the answer after the last turn is scored."""
+
+    def test_extended_loads_dialog_turns(self):
+        from eval.behaviour import EXTENDED_FILE
+
+        questions, specs = holdout(EXTENDED_FILE, dialogs=True)
+        self.assertEqual(len(questions), 30)
+        self.assertIsInstance(questions["E27"], list)
+        self.assertEqual(specs["E27"]["kind"], "compute")
+        self.assertNotIn("E27", holdout(EXTENDED_FILE)[0])
+
+    def test_dialog_case_runs_in_one_session(self):
+        from eval.behaviour import EXTENDED_FILE, _text, run_pythia
+
+        questions, specs = holdout(EXTENDED_FILE, dialogs=True)
+        out = run_pythia(questions["E27"], "test-e27")
+        self.assertEqual(out["turns"], 2)
+        self.assertIn("375", out["answer"])
+        checks = check("E27", _text(questions["E27"]), out["answer"], out["status"], out["verified"], specs["E27"])
+        self.assertTrue(all(checks.values()), checks)
