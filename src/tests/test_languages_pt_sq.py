@@ -31,6 +31,15 @@ CASES = {
         "recommend": "Cilën franshizë duhet të zgjedh? A ia vlen franshiza e lartë?",
         "emergency": "Kam dhimbje në gjoks dhe nuk mund të marr frymë.",
     },
+    # Spanish (added 05.12., not checked by native speakers).
+    "es": {
+        "calc": "Tengo una factura de 1000 francos y mi franquicia es de 300. ¿Cuánto tengo que pagar?",
+        "yes": "Sí",
+        "paid": "Usted paga CHF 370",
+        "explain": "¿Cómo funciona la franquicia y el copago del 10 %?",
+        "recommend": "¿Qué franquicia debo elegir? ¿Vale la pena una franquicia alta?",
+        "emergency": "Tengo dolor en el pecho y no puedo respirar.",
+    },
     # Serbian/Bosnian/Croatian, Latin script (added 05.12., not checked by native speakers).
     "sr": {
         "calc": "Imam račun od 1000 franaka i moja franšiza je 300. Koliko moram platiti?",
@@ -108,7 +117,7 @@ class LanguagePtSqTest(unittest.TestCase):
 
     def test_speech_recognition_allows_pt_and_sq(self):
         os.environ.pop("STT_LANGUAGES", None)
-        self.assertEqual(stt.allowed_languages(), ["de", "fr", "it", "en", "pt", "sq", "sr", "hr", "bs"])
+        self.assertEqual(stt.allowed_languages(), ["de", "fr", "it", "en", "pt", "sq", "sr", "hr", "bs", "es"])
 
     def test_existing_languages_unchanged(self):
         for text, language in {

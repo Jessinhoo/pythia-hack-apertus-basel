@@ -102,6 +102,8 @@ _RECOMMEND = (
     "recommend", "which deductible should", "which franchise should", "is it worth", "better for me",
     "recomend", "aconselh", "vale a pena", "qual franquia devo", "qual é a melhor franquia", "melhor para mim",
     "rekomand", "këshillon", "keshillon", "ia vlen", "cilën franshizë duhet", "më e mirë për mua",
+    "recomiend", "me conviene", "qué franquicia debo", "que franquicia debo", "cuál es la mejor franquicia",
+    "mejor para mí", "vale la pena",
     "preporuč", "preporuc", "isplati li se", "koju franšizu da", "koju franšizu trebam", "najbolja za mene",
 )
 
@@ -139,6 +141,7 @@ _CALC_WORDS = (
     "franquia", "fatura", "pagar", "custos", "participação",  # Portuguese
     "franshiz", "faturë", "paguaj", "kosto",  # Albanian
     "franšiz", "fransiz", "račun", "racun", "platiti", "troškov",  # Serbian/Bosnian/Croatian
+    "franquicia", "factura", "copago",  # Spanish
 )
 _AMOUNT = re.compile(
     r"\d[\d'’]*(?:[.,]\d+)?\s*(?:franken|franke|fr\.|chf|francs|franchi|francos|franga|frangave|franka|franaka|frankova|stutz|stütz|fränkli|swiss francs)|chf\s*\d", re.I
@@ -151,7 +154,8 @@ _MY_COSTS = re.compile(
     r"|how much (?:do|will|would|should|must) i|what (?:do|will|would) i (?:have to )?pay"
     r"|quanto (?:tenho|vou|preciso|devo) (?:de |que )?pagar|quanto pago"
     r"|sa (?:duhet t[ëe] |do t[ëe] )?pagu\w*|sa pag\w*"
-    r"|koliko (?:moram |trebam |ću |cu |treba da |da )?plat\w*|koliko plaćam|koliko placam",
+    r"|koliko (?:moram |trebam |ću |cu |treba da |da )?plat\w*|koliko plaćam|koliko placam"
+    r"|cu[áa]nto (?:tengo que |debo |voy a |me toca )?pag\w*",
     re.I,
 )
 
@@ -167,7 +171,8 @@ _TOPIC = re.compile(
     r"myCSS|abrechnung|décompte|conteggio|"
     r"deductible|excess|bill|invoice|insurance|hospital|doctor|cost|premium|child|adult|"
     r"franquia|seguro|fatura|custo|médic|crianç|franshiz|sigurim|faturë|mjek|fëmij|kosto|"
-    r"franšiz|fransiz|osiguran|račun|racun|participac|troškov|troskov",
+    r"franšiz|fransiz|osiguran|račun|racun|participac|troškov|troskov|"
+    r"franquicia|factura|copago|niñ",
     re.I,
 )
 
@@ -198,6 +203,13 @@ _SR_WORDS = frozenset(
     "dana bolnica bolnici bolnicu hvala molim franaka godišnje razlika između izmedju".split()
 )
 
+# Spanish (added 05.12., texts not checked by native speakers). Only words not typical for it/pt/fr.
+_ES_WORDS = frozenset(
+    "cuánto cuanto cuánta usted ustedes factura franquicia hola gracias qué cómo cuál cuáles niño niña niños "
+    "niñas hijo hija hijos explíqueme expliqueme copago tengo debo el los las mí días noches hospitalización "
+    "pagué pagado año años diferencia entre".split()
+)
+
 
 def language(text: str) -> str:
     """'de' (default), 'fr', 'it', 'en', 'pt' or 'sq': whichever has most typical words; accents count too."""
@@ -211,9 +223,10 @@ def language(text: str) -> str:
     pt = sum(w in _PT_WORDS for w in words) + sum(1 for w in words if re.search(r"[ãõ]", w))
     sq = sum(w in _SQ_WORDS for w in words) + sum(1 for w in words if "ë" in w)
     sr = sum(w in _SR_WORDS for w in words) + sum(1 for w in words if re.search(r"[čćšđž]", w))
+    es = sum(w in _ES_WORDS for w in words) + sum(1 for w in words if "ñ" in w) + lowered.count("¿")
     other = max(fr, it, de, en)
-    if max(pt, sq, sr) >= 2 and max(pt, sq, sr) > other:
-        return max((("pt", pt), ("sq", sq), ("sr", sr)), key=lambda pair: pair[1])[0]
+    if max(pt, sq, sr, es) >= 2 and max(pt, sq, sr, es) > other:
+        return max((("pt", pt), ("sq", sq), ("sr", sr), ("es", es)), key=lambda pair: pair[1])[0]
     best = max(fr, it)
     if en >= 2 and en > max(best, de):
         return "en"
@@ -324,3 +337,15 @@ FIXED_REPLIES["off_topic"]["sr"] = (
 FIXED_REPLIES["handover"]["sr"] = (
     "Rado Vas povezujem s osobom iz službe za korisnike (pon–pet 8–18 h). "
     "Za medicinska pitanja medicinsko savjetovanje dostupno je 24 sata dnevno.")
+
+FIXED_REPLIES["pii_refusal"]["es"] = (
+    "No tengo acceso a liquidaciones personales y no acepto números de asegurado, números AVS ni datos de facturas. "
+    "Sus liquidaciones las ve de forma segura en myCSS, o el servicio de atención al cliente le ayuda personalmente "
+    "(lun–vie 8–18 h).")
+FIXED_REPLIES["off_topic"]["es"] = (
+    "Buen intento, pero aquí tengo que pasar: solo respondo preguntas sobre los costes del seguro básico, es decir "
+    "la franquicia (Franchise), el copago del 10 % (Selbstbehalt) y lo que paga usted de una factura. Por ejemplo: "
+    "«¿Cuánto pago por una factura de 800 francos con una franquicia de 500?»")
+FIXED_REPLIES["handover"]["es"] = (
+    "Con gusto le pongo en contacto con una persona del servicio de atención al cliente (lun–vie 8–18 h). "
+    "Para preguntas médicas, el asesoramiento médico está disponible las 24 horas.")
