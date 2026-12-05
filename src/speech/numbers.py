@@ -127,3 +127,55 @@ def words_to_digits(text: str) -> str:
     out.append(text[position:])
     result = _COMMA.sub(r"\1,\2", "".join(out))
     return _STUTZ.sub("Franken", result)
+
+
+# Spanish and Portuguese (05.12.): Whisper writes "mil francos" as a word, so the bill was not read.
+_ROMANCE_UNITS = {"un": 1, "uno": 1, "una": 1, "um": 1, "uma": 1, "dos": 2, "dois": 2, "duas": 2, "tres": 3,
+                  "três": 3, "cuatro": 4, "quatro": 4, "cinco": 5, "seis": 6, "siete": 7, "sete": 7, "ocho": 8,
+                  "oito": 8, "nueve": 9, "nove": 9, "diez": 10, "dez": 10}
+_ROMANCE_HUNDREDS = {"cien": 100, "ciento": 100, "cem": 100, "cento": 100, "doscientos": 200, "duzentos": 200,
+                     "trescientos": 300, "trezentos": 300, "cuatrocientos": 400, "quatrocentos": 400,
+                     "quinientos": 500, "quinhentos": 500, "seiscientos": 600, "seiscentos": 600,
+                     "setecientos": 700, "setecentos": 700, "ochocientos": 800, "oitocentos": 800,
+                     "novecientos": 900, "novecentos": 900}
+_ROMANCE_TENS = {"veinte": 20, "vinte": 20, "treinta": 30, "trinta": 30, "cuarenta": 40, "quarenta": 40,
+                 "cincuenta": 50, "cinquenta": 50}
+_W = "[a-záéíóúâêôãõç]+"
+# Only a number made of these words right before "francos" (or "mil" with digits), so other text stays.
+_ROMANCE_AMOUNT = re.compile(rf"\b((?:{_W}\s+(?:e\s+|y\s+)?){{0,4}}?{_W}|\d+\s+mil)\s+(?=francos?\b)", re.I)
+
+
+def _romance_value(words: list[str]) -> int | None:
+    total, current = 0, 0
+    for word in words:
+        if word in ("y", "e"):
+            continue
+        if word.isdigit():
+            current += int(word)
+        elif word == "mil":
+            total += (current or 1) * 1000
+            current = 0
+        elif word in _ROMANCE_HUNDREDS:
+            current += _ROMANCE_HUNDREDS[word]
+        elif word in _ROMANCE_TENS:
+            current += _ROMANCE_TENS[word]
+        elif word in _ROMANCE_UNITS:
+            current += _ROMANCE_UNITS[word]
+        else:
+            return None
+    return total + current
+
+
+def romance_words_to_digits(text: str) -> str:
+    """Spanish/Portuguese number words right before "francos" -> digits ("dos mil francos" -> "2000 francos")."""
+    def replace(match: re.Match) -> str:
+        words = match.group(1).lower().split()
+        for start in range(len(words)):  # longest tail that is a number ("de mil" -> "mil")
+            if words[start] in ("y", "e"):
+                continue
+            value = _romance_value(words[start:])
+            if value is not None and value > 0:
+                prefix = match.group(1).split()[:start]
+                return (" ".join(prefix) + " " if prefix else "") + str(value) + " "
+        return match.group(0)
+    return _ROMANCE_AMOUNT.sub(replace, text)
