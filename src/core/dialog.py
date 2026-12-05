@@ -71,6 +71,13 @@ _PAID_LABELLED = re.compile(
 # Jury simulation 05.12. (LU02): an amount from last year does not count for this year's bill.
 _LAST_YEAR = re.compile(r"(?:letztes|vergangenes|im letzten|im vergangenen|l['’]année dernière|l['’]anno scorso|last year)"
                         r"\s+(?:jahr\s+)?\D{0,40}?" + _NUM, re.I)
+# Extended dialogs E26/E29: a negated amount ("1000 Franchise, nicht 500") is not a value, and an amount
+# right after a self-correction ("4000 francs. Non pardon, 3400") replaces the amount before it.
+_NEGATED = re.compile(r"\b(?:nicht|not|pas|non plus|nein nicht)\s+(?:die\s+|der\s+)?" + _NUM, re.I)
+_SELF_CORRECTION = re.compile(r"\b(?:nein|non|no|sorry|pardon|excusez-moi|scusi|scusate|sorry)\b\W+(?:\w+\W+){0,2}?" + _NUM
+                              + r"(?![\d'’]|[.,]\d|\s*%)", re.I)
+_FRANCHISE_AFTER = re.compile(_NUM + r"\s*(?:franken|chf|fr\.?|francs)?\s*(?:franch(?:ise|igia)|franquia|franquicia)\b"
+                              r"(?!\s*(?:offen|übrig|ausstehend|restante?|rimanente|remaining|left|outstanding))", re.I)
 # Jury simulation 05.12. (SG01): "2 Rechnungen, eine über 600 und eine über 900 Franken" is one bill of 1500.
 _TWO_BILLS = re.compile(r"(?:\b2|zwei|zwo|two|deux|due)\s+(?:rechnungen|rächnige|rechnige|bills|invoices|factures|fatture)"
                         r"\D{0,60}?" + _NUM + r"\D{1,30}?" + _NUM, re.I)
@@ -380,6 +387,8 @@ def _extract(text: str) -> tuple[dict[str, Any], list[tuple[float, tuple[int, in
     def free(span: tuple[int, int]) -> bool:
         return all(span[1] <= a or span[0] >= b for a, b in taken)
 
+    for match in _NEGATED.finditer(text):  # "nicht 500": not a value
+        taken.append(match.span(1))
     for match in _LAST_YEAR.finditer(text):  # last year's amounts: not a slot, not a loose number
         taken.append(match.span(1))
     two = _TWO_BILLS.search(text)
@@ -405,7 +414,8 @@ def _extract(text: str) -> tuple[dict[str, Any], list[tuple[float, tuple[int, in
             word = days.group(1).lower()
             found["hospital_days"] = _DAY_WORDS.get(word) or int(word)
             taken.append(days.span(1))
-    for slot, pattern in (("franchise", _FRANCHISE), ("costs", _COSTS), ("costs", _CURRENCY)):
+    for slot, pattern in (("franchise", _FRANCHISE), ("franchise", _FRANCHISE_AFTER), ("costs", _COSTS),
+                          ("costs", _CURRENCY)):
         if slot in found:
             continue
         for match in pattern.finditer(text):
@@ -420,6 +430,14 @@ def _extract(text: str) -> tuple[dict[str, Any], list[tuple[float, tuple[int, in
         found["person"] = "child"
     elif _ADULT.search(text):
         found["person"] = "adult"
+    for match in _SELF_CORRECTION.finditer(text):  # "4000 francs. Non pardon, 3400": 3400 replaces 4000
+        before = [(span[1], slot) for slot, span in spans.items()
+                  if slot in MONEY_SLOTS and span[1] <= match.start(1)]
+        if before and free(match.span(1)):
+            slot = max(before)[1]
+            found[slot] = _to_number(match.group(1))
+            spans[slot] = match.span(1)
+            taken.append(match.span(1))
     loose = [(_to_number(m.group(1)), m.span(1)) for m in _NUMBER.finditer(text) if free(m.span(1))]
     return found, loose, spans
 
