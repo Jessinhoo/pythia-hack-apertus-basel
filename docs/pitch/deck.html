@@ -367,7 +367,9 @@ document.getElementById("score-py").textContent = DECK.evalScore[0];
 document.getElementById("score-ap").textContent = DECK.evalScore[1];
 if (DECK.liveUrl || DECK.qrImage) {
   const qr = document.getElementById("qr");
-  qr.innerHTML = DECK.qrImage ? `<img alt="QR-Code ${DECK.liveUrl}" src="${DECK.qrImage}">` : DECK.liveUrl;
+  const content = DECK.qrImage ? `<img alt="QR-Code ${DECK.liveUrl}" src="${DECK.qrImage}">` : DECK.liveUrl;
+  // With a live address the QR code is also a link: a click in the exported PDF opens the app.
+  qr.innerHTML = DECK.liveUrl ? `<a href="${DECK.liveUrl}" style="display:block;width:100%;height:100%;color:inherit">${content}</a>` : content;
   if (DECK.qrImage) qr.style.background = "#FFFFFF";
 }
 </script>
