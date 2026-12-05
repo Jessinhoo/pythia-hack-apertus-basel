@@ -19,12 +19,12 @@ const DECK = {
   liveUrl: "",                              // public address once hosting is decided (A01); empty = placeholder box
   qrImage: "",                              // optional QR code image next to this file, e.g. "qr.png" (qrencode -o qr.png URL)
   repoUrl: "github.com/Jessinhoo/pythia-hack-apertus-basel",
-  numbersAsOf: "Eval-Lauf vom 04.12.2026 (PR #80), wird nach dem Neulauf mit Flix ersetzt",
+  numbersAsOf: "Holdout-Lauf vom 05.12.2026 (PR #133), CSS-Audios mit Flix (edc4552)",
 
   // Slide 5: Pythia vs. plain Apertus, 20 new questions, 3 runs each
-  evalScore: ["0.975", "0.61"], evalScoreByHand: "0.933",
-  evalAmounts: [86, 5], evalSources: [100, 0],
-  evalSetup: "20 neue Fragen (Holdout), je 3 Läufe, Text. Gesamtwert nach Regeln; von Hand nachgelesen: 0.933.",
+  evalScore: ["0.988", "0.61"],
+  evalAmounts: [100, 5], evalSources: [100, 0],
+  evalSetup: "20 neue Fragen (Holdout), je 3 Läufe. Bewertet mit festen Regeln im Code, ohne Sprachmodell als Richter. Auf den 10 CSS-Audios mit Flix: 1.0 gegen 0.64.",
   sttLine: "Spracheingabe Mundart (18 ElevenLabs-Audios, 6 Dialekte, Flix): Beträge 18 von 18 richtig, Sinn in 16 von 18 erhalten",
 
   // Slide 6: frontier benchmark (src/eval/frontier_benchmark.md), no tools, same prompt, 180 answers
@@ -36,6 +36,10 @@ const DECK = {
 
   // Slide 8: business case, one number (A21)
   breakEven: "ca. 13'600 Antworten pro Jahr",
+
+  // Slide 10: outlook «One more thing» (Tim 05.12., Pitch_Texte_Tim_05-12 b)
+  languagesLive: "Deutsch und Schweizerdeutsch, Französisch, Italienisch, Englisch, Portugiesisch, Albanisch, Serbisch/Bosnisch/Kroatisch, Spanisch",
+  languagesNext: "Türkisch und weitere meistgesprochene Sprachen der Migration in der Schweiz",
 };
 </script>
 <style>
@@ -137,6 +141,11 @@ h2 strong, h1 strong { font-weight: 700; }
 .flow .where { font-size: 22px; font-weight: 700; margin-top: 16px; }
 .check { color: var(--success); } .cross { color: var(--warning); }
 .note { margin-top: 36px; display: flex; gap: 24px; }
+/* Slide 8: benefit and limits, compact */
+.compact .card { padding: 24px 34px; }
+.compact .card h3 { font-size: 27px; margin-bottom: 8px; }
+.compact .card p, .compact .card li { font-size: 23px; line-height: 1.4; }
+.compact .card ul { gap: 8px; }
 /* Slide 9 */
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 52px; }
 /* Slide 10 */
@@ -289,45 +298,32 @@ h2 strong, h1 strong { font-weight: 700; }
   <div class="footer"><span data-k="product"></span><span>7</span></div>
 </section>
 
-<!-- 8. Benefit -->
+<!-- 8. Benefit and limits -->
 <section class="slide">
-  <div class="eyebrow">Nutzen</div>
-  <h2>Verständlich, nachprüfbar, rund um die Uhr.</h2>
-  <div class="body">
-    <div class="col">
+  <div class="eyebrow">Nutzen und Grenzen</div>
+  <h2>Verständlich, nachprüfbar, rund um die Uhr. <strong>Grenzen sagen wir offen.</strong></h2>
+  <div class="body compact" style="gap:48px; margin-top:36px; margin-bottom:40px">
+    <div class="col" style="gap:24px">
       <div class="card"><h3>Für Versicherte</h3><ul>
         <li>Antwort mit Rechenweg statt Fachbegriff</li>
-        <li>Auf Schweizerdeutsch, Deutsch, Französisch und Italienisch</li>
+        <li>Mundart, Deutsch, Französisch, Italienisch, Englisch und mehr</li>
         <li>Auch abends und am Wochenende</li></ul></div>
       <div class="card"><h3>Für die CSS</h3><ul>
-        <li>Jede Antwort mit offizieller Quelle, nachprüfbar</li>
-        <li>Klare Grenzen: keine Empfehlung, kein medizinischer Rat, Übergabe an Menschen</li>
+        <li>Jede Antwort mit offizieller Quelle</li>
+        <li>Keine Empfehlung, kein medizinischer Rat, Übergabe an Menschen</li>
         <li>Souverän betreibbar, ohne US-Cloud</li></ul></div>
+      <div class="card sand"><p><span class="small">Business Case (Annahme):</span> Break-even bei <strong data-k="breakEven"></strong></p></div>
     </div>
-    <div class="col" style="justify-content:center">
-      <div class="card sand"><div class="small">Business Case (Annahme)</div>
-        <div class="big" style="font-size:84px; margin-top:12px">Break-even</div>
-        <p class="lead" style="margin-top:12px"><strong data-k="breakEven"></strong></p>
-        <p class="small" style="margin-top:12px">Annahme: Betriebskosten gegen Kosten eines beantworteten Kontakts. Im Pilot messen: Lösungsquote, Rückfragen, Fehler bei Beträgen.</p></div>
+    <div class="col" style="gap:24px">
+      <div class="card sand"><h3>Mundart</h3><p>Einzelne Schlüsselwörter werden falsch gehört, z. B. «IBAN» oder «chündige». Darum lassen wir jeden gehörten Betrag bestätigen.</p></div>
+      <div class="card sand"><h3>Wartezeit</h3><p>Flix braucht auf einer CPU rund 13 bis 16 s pro Audio, mit 4 gleichzeitigen Nutzern bis 44 s. Im Betrieb braucht es eine GPU.</p></div>
+      <div class="card sand"><h3>Testdaten und Sprachen</h3><p>Mundart-Audios synthetisch. Die neuen Sprachen sind nicht von Muttersprachigen geprüft.</p></div>
     </div>
   </div>
   <div class="footer"><span data-k="product"></span><span>8</span></div>
 </section>
 
-<!-- 9. Limits -->
-<section class="slide">
-  <div class="eyebrow">Grenzen</div>
-  <h2>Was noch nicht geht. <strong>Wir sagen es offen.</strong></h2>
-  <div class="grid2">
-    <div class="card"><h3>Mundart</h3><p>Einzelne Schlüsselwörter werden falsch gehört, z. B. «IBAN» oder «chündige». Die Regeln dürfen nicht an einem Wort hängen.</p></div>
-    <div class="card"><h3>Wartezeit</h3><p>Flix braucht auf einer CPU rund 16 s pro Audio, mit 4 gleichzeitigen Nutzern bis 44 s. Im Betrieb braucht es eine GPU.</p></div>
-    <div class="card"><h3>Sprachen</h3><p>Rechenfragen auf Deutsch, Französisch, Italienisch und Englisch. Portugiesisch, Albanisch und Spanisch noch nicht.</p></div>
-    <div class="card"><h3>Testdaten</h3><p>Die Mundart-Audios sind synthetisch und nicht von Muttersprachigen geprüft. Claude in unserer Pipeline ist nicht gemessen.</p></div>
-  </div>
-  <div class="footer"><span data-k="product"></span><span>9</span></div>
-</section>
-
-<!-- 10. Ask -->
+<!-- 9. Ask -->
 <section class="slide ask">
   <div class="eyebrow">Unser Vorschlag an die CSS</div>
   <h2>Gemeinsam vom Prototyp zum Pilot.</h2>
@@ -336,8 +332,26 @@ h2 strong, h1 strong { font-weight: 700; }
     <div class="card step"><div class="num">2</div><h3>Echte Fragen</h3><p class="chat">Anonymisierte, häufige Kundenfragen, damit wir an echten Fällen messen statt an synthetischen.</p></div>
     <div class="card step"><div class="num">3</div><h3>Nach dem Login</h3><p class="chat">Franchise und Jahresstand lesen, nur mit Zustimmung und nur lesend. Lea muss keine Zahlen mehr nennen.</p></div>
   </div>
+  <div class="footer"><span data-k="repoUrl"></span><span>9</span></div>
+</section>
+
+<!-- 10. Outlook: one more thing (text: Tim, Pitch_Texte_Tim_05-12 b) -->
+<section class="slide">
+  <div class="eyebrow">One more thing</div>
+  <h2>Für alle, die in der Schweiz versichert sind.</h2>
+  <div class="grid2">
+    <div class="card"><h3>Mehr Sprachen</h3><ul>
+      <li>Live heute: <strong data-k="languagesLive"></strong></li>
+      <li>Als Nächstes: <span data-k="languagesNext"></span></li>
+      <li>Ehrlich: Die neuen Texte sind noch nicht von Muttersprachigen geprüft. Das wäre der erste Schritt mit der CSS.</li></ul></div>
+    <div class="card"><h3>Nachfass nach dem Gespräch</h3><ul>
+      <li>Zusammenfassung per Mail oder WhatsApp, mit Rechnung, Quellen und nächsten Schritten</li>
+      <li>Rückruf oder Beratungstermin direkt aus dem Gespräch</li>
+      <li><strong>Nur mit Einwilligung.</strong> Ohne Einwilligung wird nichts gespeichert und nichts verschickt.</li>
+      <li>Beraten tut ein Mensch: keine Produkt- oder Franchise-Empfehlung durch den Bot.</li></ul></div>
+  </div>
   <p class="closing"><strong data-k="product"></strong>: verständlich, nachprüfbar, in der Schweiz.</p>
-  <div class="footer"><span data-k="repoUrl"></span><span>10</span></div>
+  <div class="footer"><span data-k="product"></span><span>10</span></div>
 </section>
 
 <script>
