@@ -447,6 +447,23 @@
 .stApp .app-translation__text { margin: 0 0 var(--py-space-1); white-space: pre-wrap; color: var(--py-blue-900); line-height: var(--py-line); }
 .stApp .app-translation__note { margin: 0; color: var(--py-blue-text-2); font-size: var(--py-text-sm); }
 
+/* Follow-up box: a card that stands out under the answer instead of a quiet collapsed line. */
+.stApp .st-key-followup [data-testid="stExpander"] details {
+  background: var(--py-white);
+  border: 1px solid var(--py-card-border);
+  border-left: 6px solid var(--py-cyan-500);
+  border-radius: var(--py-radius-input);
+  box-shadow: 0 2px 8px rgba(0, 50, 125, 0.08);
+}
+.stApp .st-key-followup [data-testid="stExpander"] summary {
+  padding: var(--py-space-2) var(--py-space-3);
+}
+.stApp .st-key-followup [data-testid="stExpander"] summary p {
+  color: var(--py-blue-900);
+  font-size: var(--py-text-lead);
+  font-weight: var(--py-weight-bold);
+}
+
 @media (max-width: 640px) {
   .stApp [data-testid="stMainBlockContainer"] { padding: 0 var(--py-space-2); }
   .app-band--header { border-bottom-right-radius: var(--py-space-4); }
