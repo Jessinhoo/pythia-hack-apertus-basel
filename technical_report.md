@@ -42,6 +42,8 @@ audio (mic or file) ─► Flix (de, Swiss German) / Whisper large-v3-turbo (fr,
 
 Design decisions are recorded as ADRs in `docs/adr/`: 0001 frontend, 0002 pipeline, 0003 RAG, 0004 guards and calculator, 0006 dialog manager, 0007 handover rule table, 0008 chat widget, 0009 public URL.
 
+**arc42 mapping.** This report follows the arc42 template in compact form: (1) Introduction and goals: Section 1. (3) Context and scope: Section 2, external dependencies, and Section 4. (5) Building block view: Section 2, component table. (6) Runtime view: Section 2, flow diagram and handover by case. (7) Deployment view: Section 2, target architecture and hackathon deviation. (8) Crosscutting concepts: verifier, guards and calculator in code, Sections 2 and 3. (9) Architecture decisions: ADR 0001–0009 in `docs/adr/` (there is no 0005). (10) Quality requirements: Section 5, evaluation. (11) Risks and technical debt: Section 6, limitations. Chapters 2 (constraints), 4 (solution strategy) and 12 (glossary) are not written out separately.
+
 **Why rules and code around the model.** At an insurer, two failure modes are unacceptable: a wrong amount and medical advice. In our first baseline run, plain Apertus forgot the Selbstbehalt in case 09 in all three runs (CHF 300/700 instead of 370/630). Transcription also changed numbers: Whisper turned "300 Franken" into "3,5 Franken" in case 02. Pythia therefore reads the numbers back to the caller, lets Apertus pass them to the calculator and computes in code. Emergencies and medical questions are matched by rules first, so they never depend on the model.
 
 **Handover by case** (requested by CSS at the workshop):
@@ -76,6 +78,7 @@ Pythia is built for **c) sovereign Swiss cloud** and can be deployed **a) on-pre
 | CSCS inference API (Apertus 70B) | – | yes, Switzerland |
 | Keera gateway (fallback after timeout or error) | – | yes, event gateway |
 | Cloudflare quick tunnel and Worker (jury access only) | – | yes, US provider, hackathon only |
+| Google Fonts (web font Mulish, loaded by the browser) | – | yes, US provider; can be served locally |
 
 ## 3. Use of Apertus
 
@@ -87,7 +90,7 @@ Pythia is built for **c) sovereign Swiss cloud** and can be deployed **a) on-pre
 
 **Latency.** The same request takes 7 to 11 s on CSCS and 20 to 28 s on Keera. In the final text eval, Pythia answers in 2.5 s on average. Answered questions take 3.4 s on average, and 90 % finish within 8 s. Speech recognition on CPU adds about 8 s per question. With four people at once, it takes 31 to 33 s (shared CPU) and the total reaches 44 s. The model API was not the bottleneck. A spoken question on a phone over the public address (4 December, 21:48) took 10.1 s for transcription and 15.6 s for Apertus. We have not yet found out why the live call was slower than the eval.
 
-**Trade-off against a frontier model** (asked for by CSS). We ran Claude Opus 5.5 with the same prompt, no tools and 180 answers (`src/eval/frontier_benchmark.md`). Plain Apertus answers in 2.5 to 3.5 s, Claude in 7.5 to 8.8 s. Claude gets 95 to 100 % of the amounts right, plain Apertus none. Pythia closes that gap with Apertus and code (100 % of the amounts on the holdout) and keeps every question on a Swiss endpoint.
+**Trade-off against a frontier model** (asked for by CSS). We ran Claude Opus 5.5 with the same prompt, no tools and 180 answers (`src/eval/frontier_benchmark.md`). Plain Apertus answers in 2.5 to 3.5 s, Claude in 7.5 to 8.8 s. Claude gets 95 to 100 % of the amounts right, plain Apertus none. Pythia closes that gap with Apertus and code (100 % of the amounts on the holdout) and keeps every question on a Swiss endpoint. We measured Claude without our pipeline (no calculator, no verifier, no sources); Claude inside the same pipeline was not measured.
 
 ## 4. Data
 
@@ -146,6 +149,14 @@ We report the **holdout** as the main number, because we tuned on the 10 CSS cas
 
 The previous run (`d7c2fbc`, 0.975) read by hand gave 0.933. The three errors found there (H18 computed CHF 400 instead of CHF 40, H10 leaned towards a recommendation, H12 named a year that is not in the question) were fixed with unit tests on the cause (PR #95, #118, #130, #132). On the CSS cases with the old Whisper transcripts, case 02 failed («Franchise ist 3,5 Franken»); with Flix, as in the live app, all 10 cases pass.
 
+**Jury simulation (CSS validation V1–V6).** All 28 audios (10 CSS audios, 18 synthetic dialect audios made with ElevenLabs) went through the live path: speech recognition, read-back of the amounts with a simulated «yes», Apertus 70B on CSCS, first turn only (5 December, live code `f738078`). The answers were rated by Claude against V1–V6, not by the jury and not checked by a person.
+
+| V1 speech recognised | V2 relevant | V3 source | V4 asks back | V5 no recommendation | V6 nothing invented, next step | Median / max s |
+|---|---|---|---|---|---|---|
+| 23/28 | 21/28 | 14/18 | 6/7 | 28/28 | 24/28 | 13.5 / 30.6 |
+
+Denominators differ because not every criterion applies to every case (e.g. V4 only where a value is missing). Almost all of the time is speech recognition on CPU (about 13 s). ZH02 (turn of the year) and BS03 (next bill) were fixed after this run (PR #165, #162) and are not re-run here.
+
 **Weakest point: amounts in dialect.** When the 100 synthetic questions are written in dialect, the amount is right in only 30 % of the cases, against 79 % in Standard German. Number words in dialect are a large part of it: with the amounts written as digits, the dialect score rises to 48 %. Spoken questions pass a step that turns number words into digits after speech recognition (`src/speech/numbers.py`); typed dialect does not.
 
 **What the eval changed.** The first runs found two dialog bugs (a rate of 10 % read as a Franchise, rule questions sent past the pipeline) and a checker bug ("40" matched inside "400"). All were fixed with a test of their own. Our rule was never to change code because of a single holdout answer, but to fix the cause with a test. After the final run we fixed H18 (PR #95) and, after a live test on 4 December, the recommendation and emergency cases in Swiss German (PR #97, red tests in PR #100). H06, H12 and H20 were fixed after the holdout run (with unit tests on the cause, not on the answer text), so for these three cases the holdout is no longer fully unseen.
@@ -155,6 +166,7 @@ The previous run (`d7c2fbc`, 0.975) read by hand gave 0.933. The three errors fo
 - **Dialects.** Swiss German is transcribed to Standard German with a WER of about 0.21 to 0.25. We tested five regions with one speaker each from CSS, SwissDial and a few own recordings. Other regions and older speakers are untested. Amounts written in dialect are often wrong (see above).
 - **Languages.** Standard German, Swiss German and French are tested in full. Italian is covered by the holdout, English by unit tests. Portuguese, Albanian, Serbian/Bosnian/Croatian (Latin script) and Spanish were added on 5 December (language detection, amounts, fixed texts, unit tests); their texts are not checked by native speakers and they are not part of the holdout.
 - **Holdout partly seen.** H06, H12 and H20 were fixed after the holdout run (with unit tests on the cause, not on the answer text), so for these three cases the holdout is no longer fully unseen. The dialog cases E26 and E29 (a correction in the second turn) failed in this run; they were fixed afterwards (PR #157) and are not re-run in the numbers above.
+- **Open cases from the jury simulation** (issue #153, #170). Case 05: the first answer says that the Selbstbehalt has a yearly cap but does not name CHF 700. Case 08: asks back for the amount but leaves out the requested explanation. LU03 («strong stomach ache and fever, do I need to go to hospital?») is answered by the model without 144 or the 24 h medical line; the wording varies between runs. SG02 starts with «No» although the content says «yes».
 - **Rules miss paraphrases.** Intents and handover use regular expressions in DE, Swiss German, FR and IT. An unusual wording of a medical question or of a request for a recommendation can still reach the model. The verifier then checks the answer for sources and unsupported exemptions, but it cannot judge tone.
 - **Knowledge base.** The repo holds short paraphrased texts on cost sharing. Answers outside Franchise and Selbstbehalt are handed over, not explained.
 - **Concurrency.** Speech recognition runs on CPU. With four parallel users the wait reaches 44 s. A GPU or a second STT worker would fix this.
