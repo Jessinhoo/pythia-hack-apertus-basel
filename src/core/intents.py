@@ -90,6 +90,8 @@ _RECOMMEND_RE = re.compile(
     r"|\b(?:sött|söll|soll|sollte|sötti|sölli)\s+(?:ich|i|y)\b.{0,60}?(?:höcheri|höhere|höheri|tüüferi|tiefere|andere|anderi)\s+franch"
     r"|\b(?:was|wa)\s+(?:würdet|würdsch|würded|rätet|rätsch|rotet)\b"
     r"|\blohnt\s+(?:sich|sichs|es sich)\b.{0,40}?franch"
+    # Jury simulation 05.12.: "Rentiert sich die höchste Franchise?" was answered like a fact question.
+    r"|\b(?:rentiert|rentiere|rentierts|lohnt)\w*\b.{0,40}?franch|franch\w*.{0,40}?\b(?:rentiert|rentiere|rentierts)\b"
     r"|\b(?:sött|söll|soll|sollte|sötti|sölli)\s+(?:ich|i|y)\b.{0,30}?franch\w*.{0,30}?\b(?:ufe|abe|rauf|runter|hoch|"
     r"erhöhe\w*|senke\w*|wechsle\w*|ändere\w*|aapasse|anpassen)\b"
     r"|(?:weli|wele|welli|welchi|welche|welcher|weles)\s+franch\w*\b.{0,40}?\b(?:am beschte|am besten|beschti|"
