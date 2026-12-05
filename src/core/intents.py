@@ -44,7 +44,9 @@ _IT_WORDS = frozenset(
 _EN_WORDS = frozenset(
     "the a an is are am do does did have has my your i you we what how much many which why who should would "
     "could can will pay paid bill invoice deductible excess insurance cost costs days hospital year please "
-    "thanks hello if after before about".split()
+    "thanks hello if after before about "
+    # 05.12.: short emergencies ("I cannot breathe.") had only "i", which Italian counts too.
+    "cannot not me this that and of to help breathe".split()
 )
 # Portuguese and Albanian (jury simulation 05.12.: cost questions in pt/sq failed). Only words that are
 # not typical for de/fr/it/en, so the four existing languages are detected as before.
