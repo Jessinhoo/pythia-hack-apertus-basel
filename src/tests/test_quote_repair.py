@@ -103,5 +103,20 @@ class InventedYearRepairTest(unittest.TestCase):
         self.assertEqual(_invented_amounts(answer, source, "Notaufnahme am 28. Dezember?"), "")
 
 
+class RentiertTest(unittest.TestCase):
+    """Jury simulation 05.12.: "Rentiert sich die höchste Franchise?" needs the neutral template."""
+
+    def test_rentiert_with_franchise_is_a_recommendation(self):
+        from core import intents
+        for q in ("Rentiert sich die höchste Franchise?", "Rentiert es sich, die Franchise zu erhöhen?",
+                  "Lohnt es sich, eine höhere Franchise zu nehmen?", "Isch d Franchise vo 2500 rentiert für mi?"):
+            with self.subTest(q=q):
+                self.assertEqual(intents.classify(q), "no_recommendation")
+
+    def test_lohnt_es_sich_without_franchise_stays_as_before(self):
+        from core import intents
+        self.assertNotEqual(intents.classify("Lohnt es sich, die Rechnung einzureichen?"), "no_recommendation")
+
+
 if __name__ == "__main__":
     unittest.main()
