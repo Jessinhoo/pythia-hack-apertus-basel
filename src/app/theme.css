@@ -639,3 +639,16 @@
 }
 .stApp .app-band--footer .app-help a span:last-child { font-weight: var(--py-weight-regular); white-space: nowrap; }
 .stApp .app-band--footer .app-help a:hover span:last-child { text-decoration: underline; }
+
+/* Help popover (followup box and page end): white card like myCSS, dark blue title, lines between rows. */
+.app-help { background: var(--py-white); }
+.app-help .app-help__title { margin: 0 0 var(--py-space-1); color: var(--py-blue-900); font-weight: 700; font-size: 1.1rem; }
+.app-help a {
+  display: flex; justify-content: space-between; align-items: center; gap: var(--py-space-2);
+  padding: var(--py-space-2) 0; border-top: 1px solid var(--py-blue-10);
+  color: var(--py-blue-900); text-decoration: none;
+}
+.app-help a strong { color: var(--py-blue-700); font-weight: 600; white-space: nowrap; }
+.app-help a:hover strong { text-decoration: underline; }
+.app-help .app-help__arrow { font-size: 1.5rem; color: var(--py-blue-900); }
+.st-key-footer_help { padding: var(--py-space-2) 0; }
