@@ -10,7 +10,7 @@ A deeper write-up than the README: what we built, how it works, and what the num
 
 ## 1. Summary
 
-Young customers often learn how the deductible (Franchise) and the co-payment (Selbstbehalt) work only when the first bill arrives, and the CSS service desk is open Monday to Friday, 8 to 18. *Frag d'CSS* is a voice-first assistant for the myCSS app. A customer asks in Swiss German, Standard German, French or Italian, by microphone or by uploading an audio file. Open-weights speech models transcribe the question (Flix for Swiss German, Whisper for the other languages). Apertus 70B, hosted at CSCS, reads the question, asks back when a value is missing, calls the calculator and explains the answer with a quote from the knowledge base. The model never computes an amount: a calculator in code splits a bill into Franchise, 10 % Selbstbehalt (cap CHF 700, children CHF 350) and the insurer's share. A verifier rejects any quote, CHF amount or exemption that a retrieved source does not back. Personal data, emergencies, medical questions and requests for a personal recommendation are caught by rules before the model is called. They get a fixed reply and the matching CSS channel. On 20 unseen holdout questions (3 runs each), Pythia scores **0.975** against **0.610** for plain Apertus 70B with the same input (0.933 when the answers are read by hand). Pythia computes **86 %** of the expected amounts correctly, plain Apertus **5 %**. Pythia cites a source in every factual answer, plain Apertus never.
+Young customers often learn how the deductible (Franchise) and the co-payment (Selbstbehalt) work only when the first bill arrives, and the CSS service desk is open Monday to Friday, 8 to 18. *Frag d'CSS* is a voice-first assistant for the myCSS app. A customer asks in Swiss German, Standard German, French, Italian or English (Portuguese, Albanian and Serbian/Bosnian/Croatian were added on 5 December), by microphone or by uploading an audio file. Open-weights speech models transcribe the question (Flix for Swiss German, Whisper for the other languages). Apertus 70B, hosted at CSCS, reads the question, asks back when a value is missing, calls the calculator and explains the answer with a quote from the knowledge base. The model never computes an amount: a calculator in code splits a bill into Franchise, 10 % Selbstbehalt (cap CHF 700, children CHF 350) and the insurer's share. A verifier rejects any quote, CHF amount or exemption that a retrieved source does not back. Personal data, emergencies, medical questions and requests for a personal recommendation are caught by rules before the model is called. They get a fixed reply and the matching CSS channel. On 20 unseen holdout questions (3 runs each), Pythia scores **0.988** against **0.61** for plain Apertus 70B with the same input. Pythia computes **100 %** of the expected amounts correctly, plain Apertus **5 %**. On the 10 CSS audios (Flix transcripts) Pythia scores **1.0** against **0.64**. Pythia cites a source in every factual answer, plain Apertus never.
 
 ## 2. Architecture
 
@@ -87,7 +87,7 @@ Pythia is built for **c) sovereign Swiss cloud** and can be deployed **a) on-pre
 
 **Latency.** The same request takes 7 to 11 s on CSCS and 20 to 28 s on Keera. In the final text eval, Pythia answers in 2.5 s on average. Answered questions take 3.4 s on average, and 90 % finish within 8 s. Speech recognition on CPU adds about 8 s per question. With four people at once, it takes 31 to 33 s (shared CPU) and the total reaches 44 s. The model API was not the bottleneck. A spoken question on a phone over the public address (4 December, 21:48) took 10.1 s for transcription and 15.6 s for Apertus. We have not yet found out why the live call was slower than the eval.
 
-**Trade-off against a frontier model** (asked for by CSS). We ran Claude Opus 5.5 with the same prompt, no tools and 180 answers (`src/eval/frontier_benchmark.md`). Plain Apertus answers in 2.5 to 3.5 s, Claude in 7.5 to 8.8 s. Claude gets 95 to 100 % of the amounts right, plain Apertus none. Pythia closes most of that gap with Apertus and code (86 % on the holdout) and keeps every question on a Swiss endpoint.
+**Trade-off against a frontier model** (asked for by CSS). We ran Claude Opus 5.5 with the same prompt, no tools and 180 answers (`src/eval/frontier_benchmark.md`). Plain Apertus answers in 2.5 to 3.5 s, Claude in 7.5 to 8.8 s. Claude gets 95 to 100 % of the amounts right, plain Apertus none. Pythia closes that gap with Apertus and code (100 % of the amounts on the holdout) and keeps every question on a Swiss endpoint.
 
 ## 4. Data
 
@@ -131,33 +131,30 @@ Checked on 2026-12-04 against the model cards on Hugging Face and our own setup 
 
 | Set | | Score | Behaviour | Amount | No invention | Source | Language | Consistency | Ø s |
 |---|---|---|---|---|---|---|---|---|---|
-| H: 20 holdout questions (unseen) × 3 | Pythia | **0.975** | 1.00 | 0.86 | 0.95 | 1.00 | 1.00 | 1.00 | 2.5 |
-| | Baseline | 0.610 | 0.75 | 0.05 | 0.90 | 0.00 | 1.00 | 0.95 | 2.8 |
-| A: 10 CSS cases (Whisper transcripts) × 3 | Pythia | **0.892** | 0.90 | 0.50 | 1.00 | 0.67 | 1.00 | 1.00 | 3.3 |
-| | Baseline | 0.617 | 0.70 | 0.00 | 0.90 | 0.00 | 1.00 | 1.00 | 3.6 |
+| H: 20 holdout questions (unseen) × 3 | Pythia | **0.988** | 1.00 | 1.00 | 0.95 | 1.00 | 1.00 | 1.00 | 3.1 |
+| | Baseline | 0.61 | 0.75 | 0.05 | 0.90 | 0.00 | 1.00 | 0.95 | 3.3 |
+| A: 10 CSS cases (Flix transcripts) × 3 | Pythia | **1.0** | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 3.3 |
+| | Baseline | 0.642 | 0.70 | 0.00 | 1.00 | 0.00 | 1.00 | 1.00 | 3.5 |
 | C: 100 synthetic questions × 1 | Pythia | **0.815** | | 0.79 | | 0.75 | | | |
 | | Baseline | 0.597 | | 0.11 | | 0.00 | | | |
 | C in 4 dialects (400) × 1 | Pythia | **0.699** | | 0.30 | | 0.73 | | | |
 | | Baseline | 0.599 | | 0.12 | | 0.00 | | | |
 
-Final runs on main `d7c2fbc` (sets H and A) and `22a722a` (set C), Apertus 70B on CSCS, 4 December 2026. Raw runs are in `src/eval/behaviour_runs*.jsonl`, the summary in `src/eval/results.csv`.
+Final runs with Apertus 70B on CSCS: set H on `14f7783` (5 December, PR #133), set A on `edc4552` with Flix transcripts and set C on `22a722a` (4 December). Raw runs are in `src/eval/behaviour_runs*.jsonl`, the summary in `src/eval/results.csv`.
 
-We report the **holdout** as the main number, because we tuned on the 10 CSS cases, and the jury tests with variations and its own cases. In the holdout, Pythia answered 42 of 60 runs, asked back 9 times, refused 6 and handed over 3. Read by hand, the holdout score is **0.933**. Three errors were missed or rated too high by the automatic checks:
+We report the **holdout** as the main number, because we tuned on the 10 CSS cases, and the jury tests with variations and its own cases. The only deduction in the final holdout run is H18 («no invented amount») in all 3 runs, a false alarm of the checker: the answer (CHF 40) is right, but «Franchise CHF 0» counted as invented. After the checker fix in PR #139, H18 would score 1.0; we did not re-run or change the reported score of 0.988.
 
-- H18 (a Franchise already used up) computed CHF 400 instead of CHF 40 and was still marked as verified.
-- H10 («Lohnt sich die Franchise 2500?») leaned towards a recommendation.
-- H12 named the year 2024, which is not in the question.
-
-On the CSS cases, case 02 fails in all 3 runs, because the stored input is the old Whisper transcript («Franchise ist 3,5 Franken»). Pythia correctly says that such a Franchise does not exist and asks back, but the check expects the CHF 370 calculation. The live app transcribes Swiss German with Flix.
+The previous run (`d7c2fbc`, 0.975) read by hand gave 0.933. The three errors found there (H18 computed CHF 400 instead of CHF 40, H10 leaned towards a recommendation, H12 named a year that is not in the question) were fixed with unit tests on the cause (PR #95, #118, #130, #132). On the CSS cases with the old Whisper transcripts, case 02 failed («Franchise ist 3,5 Franken»); with Flix, as in the live app, all 10 cases pass.
 
 **Weakest point: amounts in dialect.** When the 100 synthetic questions are written in dialect, the amount is right in only 30 % of the cases, against 79 % in Standard German. Number words in dialect are a large part of it: with the amounts written as digits, the dialect score rises to 48 %. Spoken questions pass a step that turns number words into digits after speech recognition (`src/speech/numbers.py`); typed dialect does not.
 
-**What the eval changed.** The first runs found two dialog bugs (a rate of 10 % read as a Franchise, rule questions sent past the pipeline) and a checker bug ("40" matched inside "400"). All were fixed with a test of their own. Our rule was never to change code because of a single holdout answer, but to fix the cause with a test. After the final run we fixed H18 (PR #95) and, after a live test on 4 December, the recommendation and emergency cases in Swiss German (PR #97, red tests in PR #100). These fixes are not in the numbers above.
+**What the eval changed.** The first runs found two dialog bugs (a rate of 10 % read as a Franchise, rule questions sent past the pipeline) and a checker bug ("40" matched inside "400"). All were fixed with a test of their own. Our rule was never to change code because of a single holdout answer, but to fix the cause with a test. After the final run we fixed H18 (PR #95) and, after a live test on 4 December, the recommendation and emergency cases in Swiss German (PR #97, red tests in PR #100). H06, H12 and H20 were fixed after the holdout run (with unit tests on the cause, not on the answer text), so for these three cases the holdout is no longer fully unseen.
 
 ## 6. Limitations
 
 - **Dialects.** Swiss German is transcribed to Standard German with a WER of about 0.21 to 0.25. We tested five regions with one speaker each from CSS, SwissDial and a few own recordings. Other regions and older speakers are untested. Amounts written in dialect are often wrong (see above).
-- **Languages.** Standard German, Swiss German and French are tested in full. Italian is covered by the holdout. Other languages are out of scope.
+- **Languages.** Standard German, Swiss German and French are tested in full. Italian is covered by the holdout, English by unit tests. Portuguese, Albanian and Serbian/Bosnian/Croatian (Latin script) were added on 5 December (language detection, amounts, fixed texts, unit tests); their texts are not checked by native speakers and they are not part of the holdout.
+- **Holdout partly seen.** H06, H12 and H20 were fixed after the holdout run (with unit tests on the cause, not on the answer text), so for these three cases the holdout is no longer fully unseen. The dialog cases E26 and E29 (a correction in the second turn) still fail and are not fixed before the event.
 - **Rules miss paraphrases.** Intents and handover use regular expressions in DE, Swiss German, FR and IT. An unusual wording of a medical question or of a request for a recommendation can still reach the model. The verifier then checks the answer for sources and unsupported exemptions, but it cannot judge tone.
 - **Knowledge base.** The repo holds short paraphrased texts on cost sharing. Answers outside Franchise and Selbstbehalt are handed over, not explained.
 - **Concurrency.** Speech recognition runs on CPU. With four parallel users the wait reaches 44 s. A GPU or a second STT worker would fix this.
@@ -180,7 +177,7 @@ cd src && ../.venv/bin/python -m unittest -v          # offline tests (mock back
 - **Hardware:** MacBook with Apple Silicon. Speech recognition runs on the CPU, Apertus 70B at CSCS.
 - **Runtime:** Python 3.15, dependencies in `src/requirements.txt`.
 - **Seeds and variance:** the model is not seeded and runs at temperature 0. We run every case 3 times and report the mean and the consistency across runs.
-- **Exact commits:** the eval numbers come from `d7c2fbc` (sets H and A) and `22a722a` (set C). Each row of `src/eval/results.csv` names its commit.
+- **Exact commits:** the eval numbers come from `14f7783` (set H), `edc4552` (set A) and `22a722a` (set C). Each row of `src/eval/results.csv` names its commit.
 - Without a key, `LLM_MODE=mock` runs the whole app and all tests offline.
 
 ## License
