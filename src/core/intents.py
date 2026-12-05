@@ -84,15 +84,17 @@ _PII_PATTERNS = (
     re.compile(r"\bCH\d{4}|\b(?:neue|meine) bankverbindung\b.{0,80}?\b(?:geben|durchgeben|sagen|angeben|mitteilen)\b", re.I | re.S),
 )
 
+# Emergency words are not listed here: core.handover's emergency rule catches real emergencies,
+# and a bare word here also caught cost questions about the emergency department (05.12.).
 _HANDOVER = (
     "mitarbeiter", "mensch", "person sprechen", "berater sprechen", "jemanden sprechen", "rückruf",
-    "beschwerde", "reklamation", "kündigen", "kündigung", "notfall",
-    "conseiller", "parler à quelqu", "une personne", "réclamation", "plainte", "résilier", "urgence",
-    "parlare con", "una persona", "consulente", "reclamo", "disdire", "disdetta", "urgenza",
+    "beschwerde", "reklamation", "kündigen", "kündigung",
+    "conseiller", "parler à quelqu", "une personne", "réclamation", "plainte", "résilier",
+    "parlare con", "una persona", "consulente", "reclamo", "disdire", "disdetta",
     "speak to a person", "talk to a person", "speak to someone", "talk to someone", "human", "complaint",
-    "cancel my", "emergency",
-    "falar com uma pessoa", "falar com alguém", "reclamação", "emergência",
-    "flas me një person", "ankesë", "urgjenc", "emergjenc",
+    "cancel my",
+    "falar com uma pessoa", "falar com alguém", "reclamação",
+    "flas me një person", "ankesë",
 )
 
 _RECOMMEND = (

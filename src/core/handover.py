@@ -50,7 +50,8 @@ _I = re.I
 RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("emergency", re.compile(
         r"brustschmerz|schmerz\w* in der brust|atemnot|keine luft|bewusstlos|ohnmächtig|starke blutung|"
-        r"herzinfarkt|schlaganfall|lebensgefährlich|notfall|"
+        # "Notfallstation/-aufnahme" in a cost question is a bill, not an emergency (05.12.).
+        r"herzinfarkt|schlaganfall|lebensgefährlich|notfall(?!station|aufnahme|zentrum|praxis|rechnung|behandlung)|"
         # Swiss German and what speech recognition makes of it (Jack's live test 04.12.: "Bruschtschmärze"
         # was transcribed as "Brusteinziehung"); "schnuufe" = breathe.
         r"brus(?:ch)?t\w*schm[eä]rz|schm[eä]rz\w* (?:i|in) de(?:r)? brus(?:ch)?t|brus(?:ch)?t\w*weh|brusteinzieh|"
@@ -60,7 +61,7 @@ RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
         r"(?:chume|bechume|überchume|krieg\w*|bekomm\w*) (?:fasch |fast )?(?:chuum|kaum) (?:no |noch )?luft|"
         r"h[äe]rzinfarkt|herzinfarkt|hirnschlag|schlaganfall|"
         r"ohnmächtig|umkippt|zämebroche|"
-        r"douleur\w* (?:à|dans) la poitrine|du mal à respirer|inconscient|crise cardiaque|urgence|"
+        r"douleur\w* (?:à|dans) la poitrine|du mal à respirer|inconscient|crise cardiaque|urgence\b|"  # "aux urgences" = emergency department
         r"dolor\w* al petto|non riesco a respirare|svenut|incosciente|infarto|urgenza|"
         r"dor no peito|dores no peito|não consigo respirar|falta de ar|inconsciente|ataque cardíaco|emergência|"
         r"dhimbj\w* (?:në|ne) gjoks|nuk (?:mund të|mundem të|mund te) marr frymë|s['’]marr frymë|pa ndjenja|infarkt|urgjenc|emergjenc|"
