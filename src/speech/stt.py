@@ -141,7 +141,12 @@ def transcribe(path: str, language: str | None = None) -> dict[str, Any]:
     )
     raw = " ".join(segment.text.strip() for segment in segments).strip()
     # The Swiss German fine-tune writes "dreihundert Franken"; the pipeline reads digits only.
-    text = numbers.words_to_digits(raw) if language == "de" else raw
+    if language == "de":
+        text = numbers.words_to_digits(raw)
+    elif language in ("es", "pt"):
+        text = numbers.romance_words_to_digits(raw)
+    else:
+        text = raw
     fixed: list[str] = []
     if language == "de":
         text, fixed = terms.fix_terms(text)
