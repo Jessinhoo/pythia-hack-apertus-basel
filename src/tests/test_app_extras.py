@@ -136,3 +136,24 @@ class TranslationTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class JurySmallFixesTest(unittest.TestCase):
+    """Jury simulation 05.12.: labels in the answer's language, children's cap."""
+
+    def test_french_sources_title_and_no_german_formula(self):
+        from app import streamlit_app
+
+        calc = {"source": "calc-1", "quote": "Kosten CHF 1000: Franchise CHF 300", "location": "Rechner"}
+        html = streamlit_app.sources_html([calc], "fr")
+        self.assertIn("<h2>Sources</h2>", html)
+        self.assertIn("Calcul", html)
+        self.assertNotIn("Kosten CHF", html)
+        self.assertIn("Kosten CHF", streamlit_app.sources_html([calc], "de"))
+
+    def test_calc_source_names_children_cap(self):
+        from app import streamlit_app
+
+        for language, (_, text) in streamlit_app.CALC_SOURCE_BY_LANGUAGE.items():
+            with self.subTest(language=language):
+                self.assertIn("350", text)
