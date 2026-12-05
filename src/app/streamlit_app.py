@@ -18,7 +18,7 @@ from typing import Any
 
 import streamlit as st
 
-from app import evaluation, extras, links, mock
+from app import evaluation, extras, followup, links, mock
 from core import dialog, handover, intents, pipeline
 from knowledge import store
 from speech import numbers
@@ -433,6 +433,31 @@ def translation_row(result: dict[str, Any]) -> None:
             )
 
 
+def followup_box(history: list[dict[str, Any]]) -> None:
+    """Summary to take along (download, own mail, own WhatsApp) and advice by a person.
+    Shown only after the caller's consent; Pythia sends and stores nothing (app/followup.py)."""
+    language = followup.language_of(history)
+    t = followup.text(language)
+    with st.container(key="followup"):
+        with st.expander(t["box"]):
+            agreed = st.checkbox(t["consent"], key="followup_consent")
+            st.html(f'<p class="app-translation__note" lang="{esc(language)}">{esc(t["privacy"])}</p>')
+            if agreed:
+                with st.container(horizontal=True, key="followup_row"):
+                    st.download_button(t["download"], followup.summary(history, language, source_label),
+                                       file_name="pythia-zusammenfassung.txt", mime="text/plain",
+                                       key="followup_download")
+                    st.link_button(t["mail"], followup.mail_link(history, language, source_label))
+                    st.link_button(t["whatsapp"], followup.whatsapp_link(history, language, source_label))
+            st.html(
+                f'<div class="app-followup__advice" lang="{esc(language)}"><p><strong>{esc(t["advice_title"])}</strong></p>'
+                f'<p>{esc(t["advice_text"])}</p></div>'
+            )
+            with st.container(horizontal=True, key="followup_advice"):
+                st.link_button(t["contact"], followup.CONTACT_FORM)
+                st.link_button(t["agency"], followup.AGENCIES)
+
+
 def _answer(question: str, slot: Any) -> None:
     """Run the pipeline and keep the result (or the error flag) in the session."""
     slot.html(loading_html())
@@ -450,6 +475,8 @@ def _answer(question: str, slot: Any) -> None:
     else:
         st.session_state["result"] = result
         st.session_state["error"] = False
+        # Kept only in this browser session, for the summary the caller can take along (app/followup.py).
+        followup.add(st.session_state.setdefault("history", []), question, result)
 
 
 def _transcribe(data: bytes, name: str, slot: Any) -> dict[str, Any] | None:
@@ -577,6 +604,8 @@ def main() -> None:
         examples_row(result.get("language", "de") if result else "de")
     elif result["status"] in ("answered", "needs_review"):
         translation_row(result)
+    if not preview and st.session_state.get("history"):
+        followup_box(st.session_state["history"])
 
     footer()
 
