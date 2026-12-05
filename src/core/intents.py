@@ -149,6 +149,7 @@ _AMOUNT = re.compile(
 _MY_COSTS = re.compile(
     r"wie ?viel (?:ich|muss ich|müsste ich|mues(?:s)? ich|muess ich|zahl)|was (?:ich|muss ich) (?:davon )?(?:selber |selbst )?(?:be)?zahlen"
     r"|was (?:zahl|mues(?:s)?|muess|mus) ich"
+    r"|was (?:kommt|chunnt|kunnt|chond)\b.{0,30}?(?:rechnung|rächnig|rechnig)\w*\s+(?:auf mich zu|uf mi zue)"  # BS03
     r"|combien (?:je dois|dois-je|je vais) payer"
     r"|quanto (?:devo|dovrei|pago|mi tocca)"
     r"|how much (?:do|will|would|should|must) i|what (?:do|will|would) i (?:have to )?pay"
