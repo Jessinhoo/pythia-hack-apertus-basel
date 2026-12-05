@@ -64,6 +64,16 @@ _USED = re.compile(
     r"comptabilisé|épuisé|pagat[oi]|versat[oi]|esaurit[oa]|raggiunt[oa]|pagos?|pagas?|paguar|paguara|platio|platila|plaćen\w*|placen\w*|pagado|pagada|pagué)",
     re.I,
 )
+# Jury simulation 05.12. (VS01): "nachdem 180 Franken Franchise bezahlt wurden" without "bereits".
+_PAID_LABELLED = re.compile(
+    _NUM + r"\s*(?:franken|chf|fr\.?)?\s*(?:an\s+)?(?:die\s+|der\s+)?(franchise|selbstbehalt)\s+(?:\w+\s+){0,2}?"
+    r"(?:bezahlt|gezahlt|beglichen)", re.I)
+# Jury simulation 05.12. (LU02): an amount from last year does not count for this year's bill.
+_LAST_YEAR = re.compile(r"(?:letztes|vergangenes|im letzten|im vergangenen|l['’]année dernière|l['’]anno scorso|last year)"
+                        r"\s+(?:jahr\s+)?\D{0,40}?" + _NUM, re.I)
+# Jury simulation 05.12. (SG01): "2 Rechnungen, eine über 600 und eine über 900 Franken" is one bill of 1500.
+_TWO_BILLS = re.compile(r"(?:\b2|zwei|zwo|two|deux|due)\s+(?:rechnungen|rächnige|rechnige|bills|invoices|factures|fatture)"
+                        r"\D{0,60}?" + _NUM + r"\D{1,30}?" + _NUM, re.I)
 # "Franchise ist schon aufgebraucht / erreicht" without its own amount: the whole Franchise is
 # already paid (holdout H18, jury case 05). The amount comes from the Franchise slot.
 _SPENT = re.compile(
@@ -370,6 +380,19 @@ def _extract(text: str) -> tuple[dict[str, Any], list[tuple[float, tuple[int, in
     def free(span: tuple[int, int]) -> bool:
         return all(span[1] <= a or span[0] >= b for a, b in taken)
 
+    for match in _LAST_YEAR.finditer(text):  # last year's amounts: not a slot, not a loose number
+        taken.append(match.span(1))
+    two = _TWO_BILLS.search(text)
+    if two:
+        found["costs"] = _to_number(two.group(1)) + _to_number(two.group(2))
+        spans["costs"] = (two.start(1), two.end(2))
+        taken.append((two.start(), two.end()))
+    for match in _PAID_LABELLED.finditer(text):
+        slot = "selbstbehalt_used" if match.group(2).lower() == "selbstbehalt" else "franchise_used"
+        if slot not in found and free(match.span(1)):
+            found[slot] = _to_number(match.group(1))
+            spans[slot] = match.span(1)
+            taken.append(match.span(1))
     for match in _USED.finditer(text):  # "bereits 800 Franchise ... bereits 150 Selbstbehalt bezahlt"
         slot = "selbstbehalt_used" if re.search(r"selbstbehalt|quote-part", match.group(0), re.I) else "franchise_used"
         if slot not in found:
