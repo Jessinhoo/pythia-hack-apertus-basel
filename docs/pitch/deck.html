@@ -151,6 +151,10 @@ h2 strong, h1 strong { font-weight: 700; }
 /* Slide 2: clock */
 .clock { position: absolute; right: 120px; top: 70px; font-size: 150px; font-weight: 300; color: var(--gray-200); letter-spacing: -2px; line-height: 1; }
 .bill .row.total .mark { font-size: 52px; }
+/* One more thing: teaser before slide 11 */
+.omt { background: var(--blue-900); color: var(--white); justify-content: center; align-items: center; }
+.omt::before { display: none; }
+.omt h1 { font-size: 168px; font-weight: 700; letter-spacing: -2px; }
 /* Slide 11: reveal */
 .reveal { background: var(--gradient); color: var(--white); }
 .reveal::before { display: none; }
@@ -373,6 +377,11 @@ h2 strong, h1 strong { font-weight: 700; }
     <div class="card sand"><h3>«Ich ha Bruschtschmärze»</h3><p>Notfall-Regel im Code, ohne Modell: Hinweis auf die Nummer 144 und Übergabe an die 24-h-Beratung.</p></div>
   </div>
   <div class="footer"><span data-k="product"></span><span>10</span></div>
+</section>
+
+<!-- 10b. One more thing: teaser, Jack says the line, then click to slide 11 -->
+<section class="slide omt">
+  <h1>One more thing</h1>
 </section>
 
 <!-- 11. One more thing: reveal. Same bill (1000/300) checked live in every language via the main link, log Tim 05.12. 09:19-09:57 -->
