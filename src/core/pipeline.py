@@ -315,7 +315,13 @@ def _invented_inputs(name: str, arguments: Any, question: str) -> list[str]:
             return []
     if not isinstance(arguments, dict):
         return []
-    known = numbers(question)
+    known = set(numbers(question))
+    # Values the code itself reads from the question count as stated, e.g. two bills added up
+    # (jury SG01: "eine über 600 und eine über 900" is a bill of 1500).
+    from core import dialog  # local import: dialog imports pipeline
+
+    stated = dialog.calculator_arguments(question) or {}
+    known |= {float(value) for value in stated.values() if isinstance(value, (int, float))}
     missing = []
     for key in USER_INPUTS:
         try:
